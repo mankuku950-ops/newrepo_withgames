@@ -49,6 +49,34 @@ try {
     20 + chambers.flatMap((r) => r.enemies).length,
   );
   await ally(null, inside);
+  const jumped = [...inside.pose];
+  jumped[1] += 0.8;
+  jumped[11] = 0.8;
+  await hero(null, { pose: jumped });
+  const airborne = (await ally(null, inside)).players.find((p) => !p.me);
+  assert.deepEqual(airborne.pose, jumped);
+  const teammate = person(
+    new T.Scene(),
+    airborne,
+    () => new T.Sprite(new T.SpriteMaterial({ map: new T.Texture() })),
+    true,
+  );
+  const wrist = teammate.root.getObjectByName("Stormcoil").parent;
+  const eye = new T.Vector3();
+  for (let i = 0; i < 30; i++) teammate.animate(1 / 30, i * 33, eye);
+  assert(Math.abs(teammate.root.scale.y - 1) < 1e-6);
+  assert(Math.abs(teammate.root.position.y - 0.8) < 1e-6);
+  const raised = wrist.position.y;
+  teammate.receive({ ...airborne, ...inside });
+  for (let i = 0; i < 30; i++) teammate.animate(1 / 30, 1000 + i * 33, eye);
+  assert(teammate.root.position.y < 0.001);
+  assert(wrist.position.y < raised - 0.04);
+  const idle = wrist.position.x;
+  teammate.receive({ ...airborne, pose: [1, ...inside.pose.slice(1)] });
+  for (let i = 0; i < 6; i++) teammate.animate(1 / 30, 2000 + i * 33, eye);
+  assert(Math.abs(wrist.position.x - idle) > 0.005);
+  teammate.dispose();
+  console.log("Passed co-op jump, landing and hand movement");
   const hit = { id: 0, round: castle.round };
   await Promise.all([hero(hit, inside), ally(hit, inside)]);
   const cleared = (await ally(null, inside)).state;

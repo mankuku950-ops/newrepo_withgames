@@ -1,4 +1,4 @@
-export function castleControls(canvas, look, shoot, immersive) {
+export function castleControls(canvas, look, shoot, immersive, jump) {
   const $ = (id) => document.getElementById(id);
   const pad = $("pad"),
     nub = $("nub"),
@@ -147,6 +147,9 @@ export function castleControls(canvas, look, shoot, immersive) {
         state.fire = false;
         finger = null;
       };
+  $("jump").onpointerdown = (e) => {
+    if (!immersive() && e.button === 0) jump();
+  };
   run.onclick = () => {
     state.run = !state.run;
     run.setAttribute("aria-pressed", String(state.run));

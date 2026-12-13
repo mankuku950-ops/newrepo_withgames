@@ -1,4 +1,4 @@
-import { pulse } from "./pulse.js";
+import { pulse, animatePulse } from "./pulse.js";
 import * as T from "./vendor/three.module.min.js";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
 export const coats = [
@@ -104,6 +104,7 @@ export function person(scene, player, makeLabel = nameplate, castle = false) {
   features.add(tube, 0x293044, 0, 0.055, 0, 0.129, 0.052, 0.134);
   features.add(sphere, 0xe7dfd2, 0, 0.191, 0, 0.038, 0.034, 0.038);
   const limbs = [];
+  let stormcoil;
   for (const side of [-1, 1]) {
     features.add(
       sphere,
@@ -126,9 +127,10 @@ export function person(scene, player, makeLabel = nameplate, castle = false) {
     const hand = segment(root, "ball", boot);
     hand.position.set(side * 0.28, 0.81, 0);
     if (castle && side === 1) {
-      const gun = pulse();
-      gun.scale.set(1 / 0.062, 1 / 0.087, 1 / 0.067);
-      hand.add(gun);
+      stormcoil = pulse();
+      stormcoil.scale.set(1 / 0.062, 1 / 0.087, 1 / 0.067);
+      stormcoil.position.y = 0.9;
+      hand.add(stormcoil);
     }
     hand.scale.set(0.062, 0.087, 0.067);
     limbs.push({
@@ -182,16 +184,31 @@ export function person(scene, player, makeLabel = nameplate, castle = false) {
       label.scale.set(width, (width * 0.219) / root.scale.y, 1);
       pace += (Math.min(1, distance * 7) - pace) * a;
       phase += dt * 6.9;
+      const airborne = castle
+        ? T.MathUtils.smoothstep(root.position.y, 0, 0.55)
+        : 0;
+      const stride = pace * (1 - airborne);
+      const bob = stride * Math.cos(2 * phase) * 0.033;
+      const sway = stride * Math.sin(phase) * 0.048;
+      if (stormcoil) animatePulse(stormcoil, Infinity, dt);
       for (const { leg, side, shoulder, elbow, hand, upper, lower } of limbs) {
-        const swing = side * pace * Math.sin(phase);
-        leg.rotation.x = swing * 0.43;
+        const swing = side * stride * Math.sin(phase);
+        leg.rotation.x = swing * 0.43 + side * airborne * 0.34;
         const i = side < 0 ? 5 : 8;
         // Horizontal hand offsets and wrist height are body-local.
         if (player.waving && side === 1)
           target.set(0.44 + 0.14 * Math.sin(t * 0.014), 1.85, -0.14);
         else if (p[i + 1] > 0)
           target.set(p[i], p[i + 1] / root.scale.y, p[i + 2]);
-        else if (castle && side === 1) target.set(0.26, 1.23, -0.45);
+        else if (castle && !player.waving && !p[6] && !p[9]) {
+          // Desktop and touch have no tracked wrists. Move both hands together.
+          const support = side < 0;
+          target.set(
+            (support ? 0.065 : 0.145) + sway,
+            1.22 + bob + 0.055 * airborne,
+            support ? -0.535 : -0.315,
+          );
+        } else if (castle && side === 1) target.set(0.26, 1.23, -0.45);
         else target.set(side * 0.28, 0.81, 0.235 * swing - 0.045);
         hand.position.lerp(target, a);
         elbow.lerpVectors(shoulder, hand.position, 0.5);

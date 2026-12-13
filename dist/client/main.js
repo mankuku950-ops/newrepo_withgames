@@ -1,4 +1,5 @@
 import * as THREE from "./vendor/three.module.min.js";
+import { CastleMotion } from "./motion.js";
 import { castleControls } from "./controls.js";
 import { solid } from "./siege.js";
 import { multiplayer } from "./multiplayer.js";
@@ -64,7 +65,9 @@ const weatherButton = document.querySelector("#weather");
 weatherButton.hidden = !snowy;
 const simulate = snowy ? weather(scene, weatherButton) : null;
 const controllers = [];
+const motion = castle ? new CastleMotion() : null;
 function spawn(slot = 0, point) {
+  motion?.reset();
   const [x, z] =
     point ??
     [
@@ -182,6 +185,13 @@ window.addEventListener("keydown", (e) => {
     (e.code === "Space" && ["BUTTON", "SUMMARY"].includes(e.target.tagName))
   )
     return;
+  if (castle && !renderer.xr.isPresenting && !e.repeat) {
+    if (e.code === "Space") {
+      e.preventDefault();
+      motion.jump();
+    }
+    if (e.code === "KeyF") shoot();
+  }
   keys.add(e.code);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
@@ -218,12 +228,14 @@ const pad = castle
   ? castleControls(
       canvas,
       (dx, dy, speed) => {
+        motion.look(dx * speed, dy * speed);
         yaw -= dx * speed;
         pitch = THREE.MathUtils.clamp(pitch - dy * speed, -1.4, 1.4);
         camera.rotation.set(pitch, yaw, 0, "YXZ");
       },
       shoot,
       () => renderer.xr.isPresenting,
+      () => motion.jump(),
     )
   : null;
 if (!castle) {
@@ -317,6 +329,7 @@ function move(x, z, dt, cam) {
   dir.y = 0;
   if (dir.lengthSq() < 0.0001) return;
   dir.normalize();
+  const seconds = dt;
   if (castle) dt *= sprint ? 2.66 : 1.45;
   dt /= Math.max(1, Math.hypot(x, z));
   right.crossVectors(dir, up).normalize();
@@ -332,6 +345,15 @@ function move(x, z, dt, cam) {
         : zero;
     if (solid(p.x + shift.x, oldZ + shift.z)) p.x = oldX;
     if (solid(p.x + shift.x, p.z + shift.z)) p.z = oldZ;
+    if (!renderer.xr.isPresenting) {
+      const dx = p.x - oldX,
+        dz = p.z - oldZ;
+      p.y = motion.step(
+        seconds,
+        Math.hypot(dx, dz),
+        dx * right.x + dz * right.z,
+      );
+    }
     return;
   }
   if (snowy) {
@@ -431,19 +453,20 @@ renderer.setAnimationLoop((time, frame) => {
     }
   } else {
     sprint = keys.has("ShiftLeft") || keys.has("ShiftRight") || pad?.run;
-    pad?.tick();
-    if (castle && keys.has("Space")) shoot(undefined, undefined, false, true);
     move(
       (pad?.x || 0) + Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
       (pad?.z || 0) + Number(keys.has("KeyS")) - Number(keys.has("KeyW")),
       dt,
       camera.quaternion,
     );
+    pad?.tick();
+    if (castle && keys.has("KeyF")) shoot(undefined, undefined, false, true);
   }
   simulate?.(dt, time, rig.position);
   room.frame(dt, time);
-  game?.step(time, dt, room);
+  game?.step(time, dt, room, motion);
   renderer.render(scene, camera);
+  if (castle && !renderer.xr.isPresenting) game.drawHands();
 });
 window.addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
@@ -461,7 +484,9 @@ async function check() {
   enter.hidden = !available;
   status.textContent = available
     ? "VR ready"
-    : "Desktop preview · Open in Quest Browser for VR";
+    : document.body.classList.contains("touch")
+      ? "Touch controls ready"
+      : "Desktop preview · Open in Quest Browser for VR";
 }
 check().catch((e) => (status.textContent = e.message));
 enter.onclick = async () => {
@@ -487,14 +512,17 @@ enter.onclick = async () => {
   }
 };
 if (castle) {
-  camera.rotation.x = pitch = 0.045;
+  camera.rotation.x = pitch = -0.019;
   document.body.classList.add("siege");
   document.title = "Blackthorn · Quest Lab";
+  document
+    .querySelector("#extras")
+    .append(document.querySelector("#audioTools"));
   document.querySelector("h1").textContent = "Blackthorn";
   document.querySelector("#panel p").innerHTML =
     '<a href="?winter">Winter tower</a> &nbsp; · &nbsp; <a href="?garden">Garden</a>';
   document.querySelector("#hint").textContent =
-    "Beyond the Great Hall, walk through floating crystals to set team checkpoints. Three bites return you to the furthest checkpoint or the bridge.";
+    "Clear the keep and claim the three crystal seals beyond the Great Hall. Three bites send you back to your last checkpoint.";
   document.querySelector("#score").hidden = false;
   document.querySelector("#controls").hidden = false;
   document.querySelector("#music").textContent = "Castle ambience";
@@ -505,14 +533,6 @@ if (castle) {
     if (e.code === "KeyV") {
       if (document.pointerLockElement) document.exitPointerLock();
       else document.querySelector("#fold").click();
-    }
-    if (
-      e.code === "Space" &&
-      !renderer.xr.isPresenting &&
-      !["BUTTON", "SUMMARY"].includes(e.target.tagName)
-    ) {
-      e.preventDefault();
-      shoot();
     }
   });
   document.querySelector("#cross").hidden = false;

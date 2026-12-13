@@ -120,17 +120,46 @@
       }
       .siege #panel {
         top: 68px;
-        background: #0b0e17ee;
-        border: 1px solid #a5885b77;
-        width: 340px;
+        background: linear-gradient(145deg, #1c2534fa, #0b0e17f5 55%);
+        border: 1px solid #bb9158a6;
+        box-shadow:
+          inset 0 0 0 4px #0e131e,
+          inset 0 0 0 5px #a5885b44,
+          0 18px 40px #05080fa3;
+        border-radius: 4px;
+        width: 332px;
+        padding: 24px;
+        scrollbar-width: thin;
+        font-size: 13px;
         max-height: calc(100vh - 88px);
       }
       .siege h1 {
         font:
-          34px Georgia,
+          36px Georgia,
           serif;
         color: #f2d09c;
         letter-spacing: 0.04em;
+      }
+      .siege h1::before {
+        content: "✧";
+        font-size: 30px;
+        margin-right: 9px;
+        color: #91f6ed;
+      }
+      .siege a {
+        text-underline-offset: 3px;
+      }
+      .siege #panel p:first-of-type {
+        margin: 2px 0 12px;
+      }
+      .siege #status {
+        font-size: 11px;
+      }
+      .siege #friends {
+        border-color: #8f764c80;
+      }
+      .siege #hint {
+        font-size: 13px;
       }
       .siege a,
       .siege summary,
@@ -138,8 +167,48 @@
         color: #dabe94;
       }
       .siege button {
-        background: #242735;
-        border-color: #645941;
+        background: #212937;
+        border-color: #716244;
+        border-radius: 4px;
+      }
+      .siege button:hover,
+      .siege summary:hover {
+        filter: brightness(1.22);
+      }
+      .siege #aim {
+        background: linear-gradient(110deg, #f8da9d, #d9a465);
+        width: 100%;
+        font: bold 14px system-ui;
+        letter-spacing: 0.05em;
+        padding: 12px;
+        margin: 8px 0 4px;
+      }
+      .siege #aim::after {
+        content: "  →";
+      }
+      .siege #reset {
+        background: transparent;
+      }
+      .siege #audioTools {
+        display: none;
+      }
+      .siege #extras #audioTools {
+        display: block;
+      }
+      #extras {
+        display: none;
+      }
+      .siege #extras {
+        display: block;
+        border-top: 1px solid #8f764c80;
+        margin-top: 14px;
+        padding-top: 12px;
+      }
+      .siege #panel button:not(#aim) {
+        padding: 7px 10px;
+      }
+      .siege #stats:empty {
+        display: none;
       }
       .siege #enter,
       .siege #create,
@@ -158,7 +227,7 @@
         background: #111421ee;
         border: 1px solid #b98b5377;
         color: #ffdcac;
-        border-radius: 7px;
+        border-radius: 4px;
         padding: 11px 15px;
         margin: 0;
       }
@@ -167,21 +236,80 @@
       }
       #score {
         right: 16px;
+        border-bottom: 2px solid #cfa362;
         pointer-events: none;
       }
-      #cross {
+      #cross,
+      #hit {
         position: fixed;
         top: 50%;
         left: 50%;
-        transform: translate(-50%, -50%);
-        border: 1px solid #aff;
-        border-radius: 50%;
-        width: 9px;
-        height: 9px;
+        translate: -50% -50%;
+        width: 24px;
+        height: 24px;
         pointer-events: none;
+        color: #b2fff8;
+        filter: drop-shadow(0 1px 2px #000);
+      }
+      #cross::before,
+      #cross::after,
+      #hit::before,
+      #hit::after {
+        content: "";
+        position: absolute;
+        inset: 11px 0;
+        background: linear-gradient(
+          to right,
+          currentColor 22%,
+          transparent 22% 78%,
+          currentColor 78%
+        );
+      }
+      #cross::after,
+      #hit::after {
+        transform: rotate(90deg);
+      }
+      #cross {
+        background: radial-gradient(circle, #fff 1.6px, transparent 2px);
+      }
+      #hit {
+        opacity: 0;
+        rotate: 45deg;
+        width: 34px;
+        height: 34px;
+      }
+      #hit::before,
+      #hit::after {
+        inset: 15.5px 0;
       }
       #controls {
-        font-size: 13px;
+        margin: 14px 0;
+        font-size: 12px;
+      }
+      #controls div {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 5px 8px;
+        color: #dae5ed;
+      }
+      #controls kbd {
+        color: #ffdfaa;
+        font: 600 11px system-ui;
+        letter-spacing: 0.05em;
+        text-align: right;
+      }
+      #controls small {
+        display: block;
+        color: #a9bacc;
+        font-size: 12px;
+        line-height: 1.55;
+        margin-top: 10px;
+      }
+      .touch #controls div,
+      body:not(.touch) #controls .mobile,
+      .touch #controls .desktop {
+        display: none;
       }
       #health {
         display: none;
@@ -204,7 +332,21 @@
       #hp {
         width: 125px;
         accent-color: #62dac2;
-        height: 12px;
+        height: 7px;
+        appearance: none;
+        border: 0;
+        background: #5c4147;
+        mask: linear-gradient(to right, black 94%, transparent 94%) 0 0 /
+          33.3333% 100%;
+      }
+      #hp::-webkit-progress-bar {
+        background: #5c4147;
+      }
+      #hp::-webkit-progress-value {
+        background: #79e9d5;
+      }
+      #hp::-moz-progress-bar {
+        background: #79e9d5;
       }
       #micStatus {
         color: #abf4e1;
@@ -249,32 +391,38 @@
         height: 84px;
         right: 23px;
         bottom: max(26px, env(safe-area-inset-bottom));
-        background: #782f2ecc;
       }
       #run {
         width: 60px;
         height: 60px;
-        right: 34px;
-        bottom: 126px;
+        left: 44px;
+        bottom: max(142px, calc(env(safe-area-inset-bottom) + 122px));
         font-size: 12px;
       }
-      #run[aria-pressed="true"] {
+      #touchpad #run[aria-pressed="true"] {
         background: #27695e;
         color: #fff;
       }
-      #cross {
-        box-shadow:
-          0 0 0 1px #152330,
-          0 0 5px #000;
-        width: 13px;
-        height: 13px;
+      #jump {
+        width: 60px;
+        height: 60px;
+        bottom: max(126px, calc(env(safe-area-inset-bottom) + 100px));
+        right: 35px;
+        font-size: 12px;
       }
-      #cross:after {
-        content: "";
-        position: absolute;
-        inset: 4px;
-        background: white;
-        border-radius: 50%;
+      #touchpad #fire {
+        background: #762c30df;
+      }
+      #touchpad #jump,
+      #touchpad #run {
+        background: #121926dc;
+      }
+      #touchpad button {
+        text-shadow: 0 1px 3px #000;
+      }
+      #touchpad #jump:active,
+      #touchpad #fire:active {
+        background: #ac7233cc;
       }
       #aim {
         background: #ffd292;
@@ -307,12 +455,14 @@
     <button hidden id="fold">Menu · V</button
     ><output id="score" hidden>Loading undead…</output>
     <div id="cross" hidden></div>
+    <div id="hit" aria-hidden="true"></div>
     <div id="health">
       HP <progress id="hp" value="3" max="3"></progress
       ><span id="micHud"></span>
     </div>
     <div id="touchpad">
       <div id="pad" aria-label="Move"><div id="nub"></div></div>
+      <button id="jump">JUMP</button>
       <button id="run" aria-pressed="false">RUN</button
       ><button id="fire">FIRE</button>
     </div>
@@ -375,12 +525,20 @@
         WASD to walk, M for music. Change weather with F or the right controller
         A button.
       </p>
-      <p id="controls" hidden>
-        Stormcoil · Hold to fire. PC · WASD, Shift to run, Mouse look, hold left click or Space. Esc
-        releases the mouse. Phone · Select Play with touch, steer left, swipe on
-        the right to look, tap targets or hold FIRE. Quest · Hold left grip to
-        run. Hold the right trigger to fire. X toggles mute after joining voice.
-      </p>
+      <section id="controls" hidden aria-label="Castle controls">
+        <div>
+          Move <kbd>W A S D</kbd> Run <kbd>Shift</kbd> Jump
+          <kbd>Space</kbd> Fire Stormcoil <kbd>Left click / F</kbd>
+        </div>
+        <small class="desktop"
+          >Hold to fire. Drag to look or lock the mouse. Press Esc to release
+          it.</small
+        >
+        <small class="mobile"
+          >Move with the left pad and swipe to look. Tap Run or Jump. Hold Fire
+          and drag to track a target.</small
+        >
+      </section>
       <button id="weather">Weather · Snow</button
       ><span id="assets" role="status"></span>
       <button id="gate">At the gate</button>
@@ -389,6 +547,14 @@
       <button id="reset">Reset view</button>
       <button id="enter" hidden>Enter VR</button>
       <p id="stats"></p>
+      <details id="extras">
+        <summary>Audio options &amp; VR controls</summary>
+        <p>
+          Use the left stick to move and hold the left grip to run. Turn with
+          the right stick and hold the right trigger to fire. X toggles voice
+          mute.
+        </p>
+      </details>
       <div id="audioTools">
         <button id="youtube">YouTube music</button>
         <button id="choose">Load audio file</button>

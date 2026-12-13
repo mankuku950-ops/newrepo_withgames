@@ -4,7 +4,11 @@ import * as T from "./vendor/three.module.min.js";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 import { columns, gates } from "./siege.js";
-export function fortress(scene, load = typeof document !== "undefined") {
+export function fortress(
+  scene,
+  load = typeof document !== "undefined",
+  surfaces = [],
+) {
   let seed = 6493;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   scene.background = new T.Color(0x253147);
@@ -164,15 +168,50 @@ export function fortress(scene, load = typeof document !== "undefined") {
     }
   }
   const glow = [];
+  // A single animated material for the outer flame, with a brighter inner wick.
+  const fire = new T.ShaderMaterial({
+    uniforms: { time: { value: 0 } },
+    vertexShader: `
+      uniform float time;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float t = time + floor(position.x * .5) + floor(position.z * .5);
+        p.x += uv.y * uv.y * (.09 * sin(t) + .05 * cos(2.7 * t));
+        p.y += .1 * uv.y * sin(2.3 * t);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 vUv;
+      void main() {
+        float heat = clamp(1.25 - 1.4 * vUv.y + .12 * sin(vUv.x * 31.), 0., 1.);
+        gl_FragColor = vec4(mix(vec3(1.,.09,.006), vec3(1.,.92,.39), heat), 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
   function torch(x, z, y = 2.3) {
     drum(x, y - 0.49, z, 0.092, 1.16, 0x27191b);
     drum(x, y - 0.13, z, 0.155, 0.34, brass, detail, 0.34);
+    for (const side of [-1, 1]) {
+      drum(x + side * 0.285, y + 0.11, z, 0.035, 0.32, brass, detail, 0.006);
+      drum(x, y + 0.11, z + side * 0.285, 0.035, 0.32, brass, detail, 0.006);
+      put(
+        new T.ConeGeometry(0.11, 0.53, 7, 4, true),
+        fire,
+        0xffffff,
+        x + side * 0.145,
+        y + 0.245,
+        z,
+      );
+    }
+    drum(x, y + 0.027, z, 0.35, 0.055, 0x45353a);
     put(
-      new T.OctahedronGeometry(0.31).scale(0.72, 2.2, 0.72),
-      lit,
-      0xffb132,
+      new T.ConeGeometry(0.23, 0.91, 10, 6, true),
+      fire,
+      0xffffff,
       x,
-      y + 0.24,
+      y + 0.47,
       z,
     );
     glow.push([x, y + 0.23, z]);
@@ -184,12 +223,52 @@ export function fortress(scene, load = typeof document !== "undefined") {
     put(new T.TorusGeometry(0.47, 0.041, 5, 24), detail, brass, x, y, z + 0.08);
     box(x, y, z + 0.08, 0.1, 2.76, 0.08, brass);
     box(x, y + 3, z, 2.65, 0.13, 0.18, brass);
+    for (let i = 0; i < 4; i++)
+      put(
+        new T.OctahedronGeometry(1)
+          .scale(0.104, i ? 0.82 : 1.57, 0.055)
+          .rotateZ((i * Math.PI) / 4),
+        detail,
+        0xf3bb70,
+        x,
+        y,
+        z + 0.16,
+      );
+    put(new T.OctahedronGeometry(0.153), lit, 0xffbd65, x, y, z + 0.2);
+    for (const s of [-1, 1]) {
+      box(x, y + s * 2.74, z + 0.07, 1.87, 0.055, 0.04, brass);
+      put(
+        new T.BoxGeometry(0.28, 0.28, 0.04).rotateZ(Math.PI / 4),
+        detail,
+        brass,
+        x,
+        y + s * 2.08,
+        z + 0.08,
+      );
+    }
   }
   box(0, -0.27, (hallEnd + 13) / 2, 56, 0.54, 13 - hallEnd, 0xbabcce, floor);
   for (const s of [-1, 1]) {
+    // Bridge inlays lead through the gate. All trim stays below the walk plane tolerance.
+    for (const x of [1.92, 2.08])
+      box(s * x, 0.008, -1, 0.047, 0.012, 23, brass);
+    for (let z = 8; z >= -10; z -= 1.5)
+      put(
+        new T.BoxGeometry(0.23, 0.015, 0.23),
+        detail,
+        0xd09c57,
+        s * 2,
+        0.015,
+        z,
+        Math.PI / 4,
+      );
+    box(s * 6, 1.1, -1, 0.65, 0.12, 24, slate);
+    box(s * 6, 0.97, -1, 0.596, 0.057, 24, brass);
     box(s * 6, 0.53, -1, 0.52, 1.1, 24, rock, wall);
     for (let z = 7; z >= -9; z -= 5) {
       box(s * 5.8, 0.8, z, 1, 1.65, 1, slate);
+      for (const y of [0.15, 1.4, 1.6])
+        box(s * 5.8, y, z, 1.11, 0.1, 1.11, y === 1.4 ? brass : edge);
       torch(s * 5.8, z, 2);
     }
     for (let k = 0; k < 5; k++)
@@ -296,11 +375,56 @@ export function fortress(scene, load = typeof document !== "undefined") {
         box(s * 9.8, 5.6, z + 2 + j * 0.76, 0.2, 7, 0.095, slate);
     }
     for (const z of gates) {
+      for (const x of [5.86, 9.62, 13.38]) {
+        box(s * x, 5.75, z + 1.34, 0.66, 11.5, 0.86, rock, wall);
+        for (const y of [0.35, 2.1, 8.8, 10.7])
+          box(s * x, y, z + 1.34, 0.91, 0.28, 1.04, edge);
+        for (let j = -1; j <= 1; j++) {
+          const wx = s * (x + 1.87 + j * 0.58),
+            h = j ? 2.22 : 3.02;
+          box(wx, 5.24, z + 1.27, 0.55, h + 0.35, 0.2, slate);
+          box(wx, 5.24, z + 1.388, 0.28, h, 0.06, j ? 0xe57435 : 0xffbc61, lit);
+          for (const y of [4.63, 5.25, 5.87])
+            box(wx, y, z + 1.43, 0.39, 0.076, 0.05, slate);
+        }
+      }
       banner(s * 4.4, z + 1.38, 7.25);
       torch(s * 3.26, z + 1.6);
       box(s * 2.7, 3, z, 0.55, 6, 2.68, edge);
     }
     box(s * 5.6, 0.49, -16, 2.2, 0.98, 2.2, slate);
+  }
+  // Compass rose set into the bridge, matching the Stormcoil dial.
+  for (const r of [1.32, 1.48, 1.68])
+    put(
+      new T.TorusGeometry(r, 0.025, 5, 64).rotateX(Math.PI / 2),
+      detail,
+      brass,
+      0,
+      0.008,
+      -1.75,
+    );
+  for (let i = 0; i < 16; i++) {
+    const a = (Math.PI * i) / 8;
+    put(
+      new T.BoxGeometry(0.1, 0.012, 0.12),
+      lit,
+      0xe69d54,
+      1.58 * Math.sin(a),
+      0.016,
+      -1.75 + 1.58 * Math.cos(a),
+      a,
+    );
+    if (i < 4)
+      put(
+        new T.OctahedronGeometry(1).scale(0.22, 0.026, i % 2 ? 0.99 : 1.31),
+        detail,
+        i % 2 ? edge : brass,
+        0,
+        0.011,
+        -1.75,
+        a * 2,
+      );
   }
   for (const z of gates) {
     arch(0, z, 5.8, 2.47, 2.65);
@@ -328,8 +452,11 @@ export function fortress(scene, load = typeof document !== "undefined") {
     banner(s * 5, -64.85, 6.25);
   }
   function flush(group) {
-    for (const [mat, geos] of batches)
-      group.add(new T.Mesh(mergeGeometries(geos), mat));
+    for (const [mat, geos] of batches) {
+      const mesh = new T.Mesh(mergeGeometries(geos), mat);
+      group.add(mesh);
+      if (mat !== lit && mat !== fire) surfaces.push(mesh);
+    }
     batches.clear();
   }
   flush(scene);
@@ -428,6 +555,7 @@ export function fortress(scene, load = typeof document !== "undefined") {
     });
   }
   return (t, eye, seals) => {
+    fire.uniforms.time.value = t * 0.006;
     updateWing(t, eye, seals);
     sky.position.copy(eye);
     ash.position.x = Math.sin(t * 0.00038) * 0.78;

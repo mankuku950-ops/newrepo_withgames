@@ -1,3 +1,5 @@
+import { firstPerson } from "./hands.js";
+import { impacts } from "./impacts.js";
 import { landing, chambers } from "./chambers.js";
 import * as T from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
@@ -12,18 +14,17 @@ export function night(scene, camera, rig, controllers, renderer) {
   const audio = effects(),
     encounter = encounters(audio.play, clearPath);
   const cadence = automatic();
-  const scenery = fortress(scene),
+  const surfaces = [],
+    sparks = impacts(scene);
+  const cross = document.querySelector("#cross"),
+    marker = document.querySelector("#hit");
+  const scenery = fortress(scene, true, surfaces),
     hud = document.querySelector("#score");
   const eye = new T.Vector3(),
-    desktop = new T.Group(),
-    viewModel = pulse(),
+    hands = firstPerson(camera, renderer),
     right = new T.Group(),
     heldModel = pulse();
-  desktop.add(viewModel);
   right.add(heldModel);
-  desktop.position.set(0.148, -0.167, -0.305);
-  desktop.rotation.y = 0.18;
-  camera.add(desktop);
   const panel = document.createElement("canvas");
   panel.width = 512;
   panel.height = 96;
@@ -93,6 +94,7 @@ export function night(scene, camera, rig, controllers, renderer) {
       new T.CylinderGeometry(0.013, 0.017, 1, 6),
       new T.MeshBasicMaterial({
         color: 0x70ffff,
+        depthWrite: false,
         transparent: true,
         blending: T.AdditiveBlending,
       }),
@@ -106,7 +108,7 @@ export function night(scene, camera, rig, controllers, renderer) {
   function trace(a, b) {
     const line = beams[beamIndex++ % beams.length];
     line.position.lerpVectors(a, b, 0.5);
-    line.scale.y = a.distanceTo(b);
+    line.scale.set(1, a.distanceTo(b), 1);
     line.quaternion.setFromUnitVectors(axis, b.clone().sub(a).normalize());
     line.visible = true;
     line.material.opacity = 1;
@@ -163,7 +165,8 @@ export function night(scene, camera, rig, controllers, renderer) {
     if (!cadence(now)) return;
     firedAt = now;
     audio.play("pulse", null, 0.53);
-    let dist = 38,
+    let assisted = false,
+      dist = 38,
       id = -1;
     for (const [i, e] of group.entries()) {
       if (!game.enemies[i].hp || !e.node.visible) continue;
@@ -192,32 +195,60 @@ export function night(scene, camera, rig, controllers, renderer) {
           d = delta.length(),
           dot = delta.normalize().dot(ray.ray.direction);
         if (dot > best && d < 26 && clearPath(ray.ray.origin, target)) {
+          assisted = true;
           best = dot;
           id = i;
           dist = d;
         }
       });
     }
-    const from = new T.Vector3(0, 0, tip);
-    if (renderer.xr.isPresenting)
-      from.copy(ray.ray.origin).addScaledVector(ray.ray.direction, -tip);
-    else viewModel.localToWorld(from);
-    trace(
-      from,
-      id >= 0
-        ? group[id].node.position.clone().add(new T.Vector3(0, 1.17, 0))
-        : ray.ray.at(dist, new T.Vector3()),
-    );
+    const vr = renderer.xr.isPresenting;
+    const from = new T.Vector3(),
+      end = new T.Vector3();
+    if (vr) from.copy(ray.ray.origin).addScaledVector(ray.ray.direction, -tip);
+    else {
+      hands.origin(from);
+      cross.animate([{ scale: "1.48" }, { scale: "1" }], 105);
+    }
+    if (assisted) {
+      end.copy(group[id].node.position);
+      end.y = 1.15;
+    } else ray.ray.at(dist, end);
+    // A missed pulse stops on masonry instead of travelling through the wall.
+    if (id < 0) {
+      const surface = ray.intersectObjects(surfaces, false)[0];
+      if (surface && surface.distance < dist) {
+        end.copy(surface.point);
+        sparks.burst(end, false);
+      }
+    }
+    trace(from, end);
     if (id >= 0) {
+      sparks.burst(end, true);
+      if (!vr) {
+        const screen = end.clone().project(camera);
+        marker.style.left = 50 + screen.x * 50 + "%";
+        marker.style.top = 50 - screen.y * 50 + "%";
+        marker.style.color = game.enemies[id].hp === 1 ? "#ffb34f" : "#fff";
+        marker.animate(
+          [
+            { opacity: 1, scale: "1.4" },
+            { opacity: 0, scale: "0.75" },
+          ],
+          205,
+        );
+      }
       const action = { id, round: game.round };
       if (!room.send(action)) strike(game, action, eye, Date.now());
       group[id].flash = performance.now() + 140;
     }
   }
-  function step(t, dt, room) {
+  function step(t, dt, room, motion) {
     const vr = renderer.xr.isPresenting;
-    desktop.visible = !vr;
-    animatePulse(vr ? heldModel : viewModel, performance.now() - firedAt, dt);
+    const age = performance.now() - firedAt;
+    if (vr) animatePulse(heldModel, age, dt);
+    else hands.update(t, dt, motion, age);
+    sparks.step(dt);
     if (vr) {
       const c =
         controllers.find((c) => c.userData.side === "right") || controllers[0];
@@ -228,7 +259,8 @@ export function night(scene, camera, rig, controllers, renderer) {
     audio.listen(t, eye, vr ? renderer.xr.getCamera() : camera);
     for (const beam of beams)
       if (beam.visible) {
-        beam.material.opacity -= dt * 6;
+        beam.material.opacity -= dt * 8;
+        beam.scale.x = beam.scale.z = Math.max(0, beam.material.opacity);
         beam.visible = beam.material.opacity > 0;
       }
     if (ready && !room.active) advance(game, [eye], Date.now());
@@ -350,6 +382,7 @@ export function night(scene, camera, rig, controllers, renderer) {
   }
   return {
     step,
+    drawHands: hands.draw,
     apply,
     fire,
     unlock: audio.unlock,

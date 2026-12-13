@@ -64,11 +64,17 @@ Cross the bridge, clear the courtyard and enter the vaulted hall. The two left e
 After three bites you respawn at the team's furthest checkpoint or at the bridge if no crystal is active. Late arrivals use that checkpoint too. Seals last for the current round. After the team clears all 32 enemies, fire again for a new round.
 
 - Quest 3S · Left stick moves, hold left grip to run, right stick turns 30°, hold the right trigger for automatic fire, B waves. Check your health bar on the right controller. X mutes after joining voice. Use the system menu to exit VR.
-- Desktop · WASD moves, Shift runs. Select Mouse look to lock the crosshair, then move the mouse and hold the left button to fire. Escape releases the cursor. In unlocked mode drag to look, click a target or hold Space for continuous fire at the crosshair. V hides or opens the menu. H waves.
+- Desktop · WASD moves, Shift runs, Space jumps. Select Mouse look to lock the crosshair, then move the mouse and hold the left button to fire. Escape releases the cursor. In unlocked mode drag to look, click a target or hold F for continuous fire at the crosshair. V hides or opens the menu. H waves.
 - M pauses the background audio. The Effects button toggles game sounds independently of music and voice chat. The old winter scene and garden remain available. Codes are scoped to the scene.
 
-- Mobile · Choose Play with touch. Use the left pad to walk, toggle Run, swipe to look and hold Fire. You can drag on Fire to keep tracking a target. Tap a zombie directly for light aim assistance.
+- Mobile · Choose Play with touch. Use the left pad to walk, toggle Run, tap Jump, swipe to look and hold Fire. You can drag on Fire to keep tracking a target. Tap a zombie directly for light aim assistance.
 - The health bar shows three hits. The top counter and controller display identify the current area.
+
+## Movement and feedback
+
+Space and the touch Jump button launch one jump per press. You can steer and fire in the air. Jumping keeps the same wall collisions and bite rules. Other players see your avatar rise and land. VR uses physical head and controller tracking.
+
+On desktop and mobile, the gauntlets follow your stride and settle after landing. The system reduced-motion preference softens this movement. The reticle expands on each pulse. White marks indicate a hit, gold marks indicate a hit on a target with one health point left. In co-op these are local predictions and the shared enemy count confirms the result.
 
 ## Castle sound
 
