@@ -1,4 +1,15 @@
 import { clips } from "./clips.js";
+import { riseTime } from "./siege.js";
+const priority = new Set([
+  "pain",
+  "gasp",
+  "dying",
+  "release",
+  "seat",
+  "cock",
+  "reload",
+  "hurt",
+]);
 
 // Only a handful of voices can be active, even in a busy multiplayer room.
 export function mixer(ctx, bank) {
@@ -47,10 +58,15 @@ export function mixer(ctx, bank) {
       voices.forEach(place);
     },
     play(name, at = null, volume = 0.5, rate = 1) {
+      const important = priority.has(name);
       if (voices.size >= 12) {
-        if (!["hurt", "lunge", "pulse", "shriek", "roar"].includes(name))
+        if (
+          !important &&
+          !["lunge", "pulse", "shriek", "roar", "alarm"].includes(name)
+        )
           return;
-        const oldest = voices.values().next().value;
+        const oldest = Array.from(voices).find((v) => !v.important);
+        if (!oldest) return;
         oldest.source.stop();
         remove(oldest);
       }
@@ -62,7 +78,7 @@ export function mixer(ctx, bank) {
       source.connect(gain);
       if (pan) gain.connect(pan).connect(output);
       else gain.connect(output);
-      const v = { at, source, gain, pan, volume };
+      const v = { at, source, gain, pan, volume, important };
       gain.gain.value = at ? 0 : volume;
       place(v);
       voices.add(v);
@@ -93,6 +109,7 @@ export function effects() {
     fetch(url)
       .then((r) => (r.ok ? r.arrayBuffer() : null))
       .catch(() => null);
+  const pending = [];
   let bytes = muted ? null : preload(),
     firstPulse = 0;
   function label() {
@@ -118,6 +135,9 @@ export function effects() {
             bytes = null;
             bus = mixer(ctx, bank);
             bus.mute(muted);
+            for (const event of pending.splice(0))
+              if (!muted && performance.now() - event.t < 600)
+                bus.play(...event.args);
             if (firstPulse && performance.now() - firstPulse < 160 && !muted)
               bus.play("pulse", null, 0.53);
           })
@@ -157,6 +177,10 @@ export function effects() {
       bus.listen(eye, matrix[0], matrix[2]);
     },
     play(name, at, volume, rate = 1) {
+      if (!bus && !muted && priority.has(name)) {
+        if (pending.length >= 5) pending.shift();
+        pending.push({ args: [name, at, volume, rate], t: performance.now() });
+      }
       if (!bus && name === "pulse" && !at && !muted)
         firstPulse = performance.now();
       if (!muted && bus && ctx.state === "running")
@@ -186,6 +210,8 @@ export function encounters(play, clearPath) {
     tick(t, eye, enemies, invincible, roomTime = t) {
       const canReach = (m, r) =>
         m.hp &&
+        !m.buried &&
+        (!m.opened || roomTime >= m.opened + riseTime) &&
         !m.leap &&
         Math.hypot(m.x - eye.x, m.z - eye.z) < r &&
         clearPath(eye, m);
@@ -226,7 +252,7 @@ export function encounters(play, clearPath) {
         let closest = 19,
           index = -1;
         enemies.forEach((m, i) => {
-          if (!m.hp) return;
+          if (!m.hp || m.buried) return;
           const d =
             Math.hypot(m.x - eye.x, m.z - eye.z) + (i === lastCall ? 2.5 : 0);
           if (d < closest && clearPath(eye, m)) {
@@ -261,7 +287,8 @@ export function movementSounds(play) {
     air = false,
     left = false,
     stage = 0;
-  return (eye, motion, progress) => {
+  return (eye, motion, progress, weapon = 0) => {
+    const pitch = [0.91, 1.32, 0.74][weapon];
     const d = Math.hypot(x - eye.x, z - eye.z);
     x = eye.x;
     z = eye.z;
@@ -287,16 +314,20 @@ export function movementSounds(play) {
     if (progress === null) stage = 0;
     else {
       if (!stage) {
-        play("draw", null, 0.54);
+        play("release", null, 1.12, pitch);
         stage = 1;
       }
       if (progress >= 0.38 && stage === 1) {
-        play("reload", null, 0.48);
+        play("draw", null, 0.79, pitch);
         stage = 2;
       }
-      if (progress >= 0.74 && stage === 2) {
-        play("lock", null, 0.65);
+      if (progress >= 0.69 && stage === 2) {
+        play("seat", null, 1.16, pitch);
         stage = 3;
+      }
+      if (progress >= 0.83 && stage === 3) {
+        play("cock", null, 1.07, pitch);
+        stage = 4;
       }
     }
   };

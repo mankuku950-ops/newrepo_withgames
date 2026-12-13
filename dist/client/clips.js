@@ -21,6 +21,15 @@ export const durations = {
   horn: 1.8,
   victory: 2.2,
   boss: 1.58,
+  pain: 0.58,
+  gasp: 0.82,
+  dying: 1.52,
+  skitter: 0.5,
+  alarm: 0.82,
+  rift: 1.22,
+  release: 0.25,
+  seat: 0.36,
+  cock: 0.35,
 };
 export const clips = {};
 let offset = 0;

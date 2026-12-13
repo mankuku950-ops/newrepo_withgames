@@ -191,7 +191,7 @@ window.addEventListener("keydown", (e) => {
   if (castle && !renderer.xr.isPresenting && !e.repeat) {
     if (e.code === "Space") {
       e.preventDefault();
-      motion.jump();
+      if (!game.down()) motion.jump();
     }
     if (e.code === "KeyF") shoot();
     if (e.code === "KeyR") game.reload();
@@ -241,7 +241,7 @@ const pad = castle
       },
       shoot,
       () => renderer.xr.isPresenting,
-      () => motion.jump(),
+      () => !game.down() && motion.jump(),
     )
   : null;
 if (!castle) {
@@ -331,6 +331,7 @@ const dir = new THREE.Vector3(),
   up = new THREE.Vector3(0, 1, 0);
 let last = 0;
 function move(x, z, dt, cam) {
+  if (castle && game.down()) return;
   dir.set(0, 0, -1).applyQuaternion(cam);
   dir.y = 0;
   if (dir.lengthSq() < 0.0001) return;
@@ -529,7 +530,7 @@ if (castle) {
   document.querySelector("#panel p").innerHTML =
     '<a href="?winter">Winter tower</a> &nbsp; · &nbsp; <a href="?garden">Garden</a>';
   document.querySelector("#hint").textContent =
-    "Move or fire to start three waves. Dodge Hunter rings and defeat the Ash King. Headshots earn 50 bonus points.";
+    "The bridge is safe. Enter quietly. Running and firing draw nearby enemies. Press N or tap the map to find the remaining rooms. Each seal restores health.";
   document.querySelector("#score").hidden = false;
   document.querySelector("#controls").hidden = false;
   document.querySelector("#music").textContent = "Castle ambience";

@@ -110,9 +110,10 @@ assert.deepEqual(actions, [
   "stepLeft",
   "stepRight",
   "land",
+  "release",
   "draw",
-  "reload",
-  "lock",
+  "seat",
+  "cock",
 ]);
 for (let i = 0; i < 3; i++) {
   const model = pulse(i),
@@ -125,6 +126,4 @@ for (let i = 0; i < 3; i++) {
   animatePulse(model, 900, 0.016, 0);
   assert(cell.position.equals(start));
 }
-console.log(
-  "Passed footfalls, landing, three reload cues and rune cell return",
-);
+console.log("Passed footfalls, landing, four reload cues and rune cell return");

@@ -7,6 +7,10 @@ import { encounters } from "./dist/client/effects.js";
 import {
   fresh,
   advance,
+  noise,
+  spawns,
+  safeLine,
+  riseTime,
   strike,
   solid,
   clearPath,
@@ -89,7 +93,7 @@ const takeoff = 100 + windup,
   end = takeoff + flight;
 advance(game, [dodge], takeoff + flight / 2);
 assert.equal(m.y, 1.45);
-assert.equal(m.z, -23);
+assert.equal(m.z, -26);
 const contact = () => encounters(() => {}, clearPath);
 const melee = contact();
 assert(!melee.tick(1, m, [m], 0, game.time));
@@ -139,43 +143,81 @@ console.log(
   "Passed leap timing, dodge, immunity, late joins, blocked paths, midair defeat and spray cleanup",
 );
 
-// The same crowd must make the turn through both side-room doors at
-// different clock rates, without tunnelling or orbiting a doorway.
-for (const dt of [33, 100, 250]) {
-  for (const [x, z] of [
-    [19, -43],
-    [-23, -60],
-    [0, -130],
-    [0, 0],
-    [7, -60],
-    [0, -12],
-  ]) {
+// Players must be able to enter the castle regardless of time, movement
+// speed or shots fired on the bridge. No distant room joins the fight.
+for (const dt of [33, 100, 245]) {
+  for (let wave = 1; wave <= 3; wave++) {
     const state = fresh(1);
-    state.started = true;
-    state.wave = 2;
-    state.nextWave = 2;
-    state.enemies.forEach((m) => (m.hp = 0));
-    for (let t = dt; t < 26000; t += dt) {
-      advance(state, [{ x, z }], t);
-      for (const m of state.enemies) if (m.hp) assert(!solid(m.x, m.z, 0.46));
+    if (wave > 1) {
+      state.wave = wave - 1;
+      state.nextWave = 2;
+      for (const e of state.enemies) e.hp = 0;
     }
-    const living = state.enemies.filter((m) => m.hp);
-    assert.equal(living.length, 16);
-    assert.equal(living.filter((m) => m.boss).length, 1);
-    assert(living.every((m) => Math.hypot(x - m.x, z - m.z) < 4));
+    for (let t = dt; t <= 24000; t += dt) {
+      const p = { x: 0, z: Math.max(-16.4, 4 - t / 960), sprint: true };
+      noise(state, p, t);
+      advance(state, [p], t);
+    }
+    assert.equal(state.wave, wave);
+    assert(
+      state.enemies.every(
+        (m, i) =>
+          !m.alert && !m.leap && m.x === spawns[i][0] && m.z === spawns[i][1],
+      ),
+    );
+    assert(state.enemies.every((m) => m.z < safeLine));
+    assert.equal(
+      state.enemies.filter((m) => m.hp).length,
+      [0, 6, 10, 16][wave],
+    );
   }
 }
 const hunt = fresh(1);
-const player = { x: 0, z: 0, slot: 3 };
+const player = { x: 0, z: -20, slot: 3 };
 advance(hunt, [player], 101);
-assert(hunt.enemies[0].z > -20);
-assert(Math.hypot(hunt.enemies[1].x - 4, hunt.enemies[1].z + 21) > 0.55);
+assert(hunt.enemies[0].alert);
+assert(!hunt.enemies[4].alert);
 assert(!strike(hunt, { id: 30, round: 1, head: true }, player, 110));
 const first = hunt.enemies[0];
 assert(strike(hunt, { id: 0, round: 1, head: true }, first, 111));
 assert.equal(hunt.points, 150);
 assert(!strike(hunt, { id: 0, round: 1, head: true }, first, 112));
 assert.equal(hunt.points, 150);
+for (let t = 201; t < 18000; t += 100) advance(hunt, [{ x: 0, z: -11 }], t);
+assert(
+  hunt.enemies.every(
+    (e, i) =>
+      !e.hp ||
+      (!e.alert && Math.hypot(e.x - spawns[i][0], e.z - spawns[i][1]) < 0.2),
+  ),
+);
+const halls = fresh(0);
+halls.wave = 1;
+halls.nextWave = 1;
+halls.enemies.forEach((m) => (m.hp = 0));
+const party = [{ x: 0, z: -46 }];
+advance(halls, party, 100);
+const guards = halls.enemies.filter((m) => m.hp);
+assert(guards.every((m) => Math.hypot(m.x, m.z + 46) > 4.9));
+assert(guards.some((m) => m.opened));
+assert(guards.every((m) => !m.alert));
+advance(halls, party, 100 + riseTime + 750);
+assert(guards.some((m) => m.alert));
+assert(!halls.enemies[12].alert);
+const heard = fresh(0);
+const listener = heard.enemies[0];
+listener.yaw = Math.PI;
+advance(heard, [{ x: -7, z: -18 }], 30);
+assert(!listener.alert);
+advance(heard, [{ x: -7, z: -18, sprint: true }], 70);
+assert(listener.alert);
+const loud = fresh(0);
+noise(loud, { x: -7, z: -18 }, 10);
+assert(loud.enemies[0].alert);
+const { spider } = await import("./dist/client/spider.js");
+const arachnid = spider(4);
+arachnid.animate(0.03, false, 0, 0, 0, true);
+assert.equal(arachnid.body.children.find((m) => m.isInstancedMesh).count, 24);
 console.log(
-  "Passed full horde navigation, Hunter rush, dormant enemies and headshot scoring",
+  "Passed quiet entrance, sight, hearing, retreat, room rifts, spiders and scoring",
 );

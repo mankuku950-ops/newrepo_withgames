@@ -14,9 +14,22 @@ export async function loadBlasters(loader) {
       scene.position.set(0, i ? -0.052 : -0.022, i ? -0.287 : -0.087);
       scene.traverse((m) => {
         if (m.isMesh) {
-          m.material.metalness = 0.21;
-          m.material.roughness = 0.47;
-          m.material.color.setHex(i ? 0xffb585 : 0xe8ccff);
+          // Retain the original value map and replace the plastic palette
+          // with cool gunmetal and warm oxidised bronze.
+          m.material.metalness = 0.52;
+          m.material.roughness = 0.36;
+          m.material.color.setHex(0xffffff);
+          m.material.onBeforeCompile = (shader) => {
+            shader.fragmentShader = shader.fragmentShader.replace(
+              "#include <map_fragment>",
+              `
+              #include <map_fragment>
+              float enamel=dot(diffuseColor.rgb,vec3(.29,.57,.14));
+              diffuseColor.rgb=mix(vec3(.026,.035,.052),${i ? "vec3(.58,.29,.115)" : "vec3(.31,.37,.52)"},smoothstep(.04,.74,enamel));
+            `,
+            );
+          };
+          m.material.customProgramCacheKey = () => "enamel-" + i;
         }
       });
       models[i + 1] = scene;
@@ -294,22 +307,136 @@ export function pulse(id = 0) {
   }
   const cell = [],
     energy = [];
-  const dock = -width - 0.017;
-  box(shell, iron, dock, -0.02, -0.102, 0.043, 0.098, 0.075);
-  box(shell, gold, dock, -0.052, -0.102, 0.052, 0.012, 0.084);
-  box(cell, dark, 0, 0, 0, 0.042, 0.117, 0.061);
-  for (const y of [-0.052, 0.041])
-    box(cell, gold, 0, y, 0, 0.049, 0.009, 0.069);
-  add(
-    energy,
-    new T.OctahedronGeometry().scale(0.023, 0.044, 0.016),
-    color,
-    0,
-    0,
-    0.033,
-  );
-  for (let i = 0; i < 4; i++)
-    box(energy, color, -0.022, 0.03 - i * 0.02, 0, 0.006, 0.011, 0.041);
+  // Three distinct fantasy power sources. The supporting glove follows
+  // the animated cell transform instead of a separate approximation.
+  const dock = -width - (id === 2 ? 0.042 : 0.024);
+  const socketZ = [-0.122, -0.074, -0.17][id],
+    socketY = [-0.046, -0.032, -0.039][id];
+  box(shell, iron, dock + 0.016, -0.017, socketZ, 0.062, 0.061, 0.068);
+  if (id === 0) {
+    // Tall fluted brass cage around an exposed blue coil.
+    add(
+      energy,
+      new T.CylinderGeometry(0.026, 0.026, 0.118, 12),
+      color,
+      0,
+      0,
+      0,
+    );
+    for (const y of [-0.06, -0.048, 0.047, 0.06])
+      add(
+        cell,
+        new T.CylinderGeometry(0.036, 0.036, 0.012, 12),
+        Math.abs(y) === 0.06 ? gold : dark,
+        0,
+        y,
+        0,
+      );
+    for (let j = 0; j < 6; j++) {
+      const a = (j * Math.PI) / 3;
+      add(
+        cell,
+        new T.BoxGeometry(0.008, 0.108, 0.01).rotateY(a),
+        iron,
+        0.03 * Math.sin(a),
+        0,
+        0.03 * Math.cos(a),
+      );
+      add(
+        cell,
+        new T.TorusGeometry(0.027, 0.0025, 5, 16).rotateX(1.42),
+        gold,
+        0,
+        -0.04 + j * 0.015,
+        0,
+      );
+    }
+  } else if (id === 1) {
+    // Short lunar token set in a silver bezel.
+    add(
+      cell,
+      new T.CylinderGeometry(0.044, 0.044, 0.028, 12).rotateX(Math.PI / 2),
+      dark,
+      0,
+      0,
+      0,
+    );
+    add(cell, new T.TorusGeometry(0.041, 0.004, 6, 22), silver, 0, 0, 0.015);
+    add(
+      energy,
+      new T.TorusGeometry(0.025, 0.008, 7, 18, 4.38).rotateZ(0.97),
+      color,
+      0,
+      0,
+      0.016,
+    );
+    add(energy, new T.OctahedronGeometry(0.008), 0xffffff, 0.016, 0, 0.022);
+    for (let i = 0; i < 8; i++)
+      add(
+        cell,
+        new T.SphereGeometry(0.003, 5, 4),
+        gold,
+        0.036 * Math.cos(i * 0.785),
+        0.036 * Math.sin(i * 0.785),
+        0.019,
+      );
+  } else {
+    // Copper honeycomb drum and seven incandescent ember sockets.
+    add(
+      cell,
+      new T.CylinderGeometry(0.06, 0.057, 0.117, 12).rotateX(Math.PI / 2),
+      iron,
+      0,
+      0,
+      0,
+    );
+    for (const z of [-0.055, -0.043, 0.044, 0.055])
+      add(cell, new T.TorusGeometry(0.059, 0.005, 5, 18), gold, 0, 0, z);
+    for (let j = 0; j < 7; j++) {
+      const a = (j * Math.PI) / 3,
+        r = j === 6 ? 0 : 0.036;
+      add(
+        cell,
+        new T.CylinderGeometry(0.017, 0.017, 0.012, 6).rotateX(Math.PI / 2),
+        dark,
+        r * Math.sin(a),
+        r * Math.cos(a),
+        0.06,
+      );
+      add(
+        energy,
+        new T.CylinderGeometry(0.011, 0.011, 0.008, 6).rotateX(Math.PI / 2),
+        j === 6 ? 0xffe3ac : color,
+        r * Math.sin(a),
+        r * Math.cos(a),
+        0.065,
+      );
+      if (j < 6)
+        box(
+          energy,
+          color,
+          0.059 * Math.sin(a),
+          0.059 * Math.cos(a),
+          0,
+          0.007,
+          0.007,
+          0.074,
+        );
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const z = -0.032 - i * 0.018;
+      add(
+        shell,
+        new T.CylinderGeometry(0.004, 0.004, 0.005, 6).rotateZ(1.57),
+        silver,
+        side * (width + 0.01),
+        0.031,
+        z,
+      );
+    }
+  }
   const solid = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.32,
@@ -339,8 +466,8 @@ export function pulse(id = 0) {
   spark.visible = false;
   const crystal = new T.Group();
   crystal.name = "Rune cell";
-  crystal.userData.dock = dock;
-  crystal.position.set(dock, -0.085, -0.102);
+  crystal.userData = { dock, socketY, socketZ, id };
+  crystal.position.set(dock, socketY, socketZ);
   crystal.add(
     new T.Mesh(mergeGeometries(cell), solid),
     new T.Mesh(mergeGeometries(energy), light),
@@ -352,15 +479,20 @@ export function pulse(id = 0) {
 
 export function animatePulse(model, age, dt, reload = 0) {
   const crystal = model.getObjectByName("Rune cell");
+  const { dock, socketY, socketZ, id } = crystal.userData;
   const removal = T.MathUtils.smoothstep(reload, 0.14, 0.34);
-  const insertion = T.MathUtils.smoothstep(reload, 0.39, 0.75);
+  const insertion = T.MathUtils.smoothstep(reload, 0.39, 0.73);
   const amount = removal * (1 - insertion);
   crystal.position.set(
-    crystal.userData.dock - amount * 0.21,
-    -0.085 - amount * 0.245,
-    -0.102 + amount * 0.03,
+    dock - amount * [0.18, 0.13, 0.21][id],
+    socketY - amount * [0.245, 0.227, 0.215][id],
+    socketZ + amount * [0.04, 0.082, 0.014][id],
   );
-  crystal.rotation.z = -amount * 0.21;
+  crystal.rotation.set(
+    0.22 * amount,
+    0.24 * amount,
+    (id === 1 ? 1.2 : id === 2 ? -1.06 : -0.23) * amount,
+  );
   crystal.visible = reload < 0.32 || reload > 0.37;
   const power = Math.max(0, 1 - age / 105);
   const spark = model.getObjectByName("spark");

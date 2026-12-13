@@ -422,6 +422,128 @@
           bottom: 19%;
         }
       }
+      #atlas {
+        display: none;
+      }
+      .siege #atlas {
+        position: fixed;
+        display: block;
+        top: 93px;
+        right: 17px;
+        width: clamp(132px, 13vw, 194px);
+        background: #070e19ed;
+        color: #edd5a5;
+        border: 1px solid #bd9662aa;
+        padding: 0;
+        border-radius: 6px;
+        overflow: hidden;
+        z-index: 1;
+        touch-action: manipulation;
+      }
+      #atlas canvas {
+        width: 100%;
+        height: auto;
+      }
+      #atlas span {
+        display: block;
+        font: 600 9px system-ui;
+        letter-spacing: 0.17em;
+        padding: 5px;
+        border-top: 1px solid #c598604f;
+      }
+      #atlas small {
+        display: none;
+        font: 11px/1.6 system-ui;
+        padding: 5px;
+      }
+      .touch.siege #atlas {
+        width: 104px;
+        top: 158px;
+        right: 10px;
+      }
+      .touch #atlas span {
+        font-size: 0;
+      }
+      .touch #atlas span::after {
+        content: "MAP";
+        font-size: 9px;
+      }
+      @media (max-height: 550px) {
+        .siege #atlas,
+        .touch.siege #atlas {
+          top: 12px;
+          right: 235px;
+          width: 86px;
+        }
+      }
+      @media (max-width: 550px) {
+        .siege #atlas {
+          right: 9px;
+          width: 100px;
+        }
+      }
+      .siege #atlas.expanded {
+        top: 50%;
+        right: 50%;
+        translate: 50% -50%;
+        width: min(84vw, 37vh, 360px);
+        z-index: 6;
+        box-shadow: 0 0 0 100vmax #0205098a;
+      }
+      #atlas.expanded small {
+        display: block;
+      }
+      #injury,
+      #fallen {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+      #injury {
+        z-index: 5;
+        background: radial-gradient(ellipse, transparent 33%, #ad0a18bf);
+        opacity: 0;
+      }
+      #fallen:not([hidden]) {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 14px;
+        text-align: center;
+        z-index: 8;
+        background: radial-gradient(
+          ellipse,
+          #6c050996,
+          #320009ed 70%,
+          #160006fa
+        );
+        color: #ffcdaf;
+        animation: fall-in 0.34s ease-out both;
+      }
+      #fallen strong {
+        font: normal clamp(46px, 7vw, 102px) Georgia;
+        letter-spacing: 0.1em;
+        color: #ffdfcc;
+        text-shadow: 0 6px 35px #ec211c;
+      }
+      #fallen span,
+      #fallen small {
+        font: 600 12px system-ui;
+        letter-spacing: 0.2em;
+      }
+      #fallen small {
+        border-top: 1px solid #eea78277;
+        padding: 13px 19px;
+      }
+      @keyframes fall-in {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
       #hp {
         width: 125px;
         accent-color: #62dac2;
@@ -646,6 +768,23 @@
     ><output id="score" hidden>Loading undead…</output>
     <div id="cross" hidden></div>
     <div id="hit" aria-hidden="true"></div>
+    <button
+      id="atlas"
+      title="Castle map · N"
+      aria-label="Toggle castle map"
+      aria-expanded="false"
+    >
+      <canvas width="314" height="314"></canvas><span>CASTLE MAP · N</span>
+      <small
+        >Red · Undead &nbsp; Violet · Hunter &nbsp; Orange · Spider<br />Rings ·
+        Rifts &nbsp; Gold · Supplies &nbsp; Blue · Allies</small
+      >
+    </button>
+    <div id="injury"></div>
+    <div id="fallen" hidden role="status">
+      <span>BLACKTHORN</span><strong>YOU DIED</strong
+      ><small id="returning"></small>
+    </div>
     <div id="battle"><strong id="wave"></strong><span id="points"></span></div>
     <div id="award"></div>
     <div hidden id="boss">

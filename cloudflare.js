@@ -1,6 +1,6 @@
 // The browser and API use one origin. Only dist/client is public.
 import { DurableObject } from "cloudflare:workers";
-import { advance, fresh, strike } from "./dist/client/siege.js";
+import { advance, fresh, strike, noise } from "./dist/client/siege.js";
 import { lifetime, publicPlayers, reply, validate } from "./protocol.js";
 
 const maxBytes = 48000;
@@ -130,6 +130,7 @@ export class GameRoom extends DurableObject {
       const party = players.map((p) => ({
         x: p.pose[0],
         z: p.pose[2],
+        sprint: !!p.pose[13],
         slot: p.slot,
         me: p.me,
       }));
@@ -137,7 +138,12 @@ export class GameRoom extends DurableObject {
       if (event && action === "restart") {
         if (!this.state.nextWave && this.state.enemies.every((m) => !m.hp))
           this.state = fresh(now + 1);
-      } else if (event && action === "alert") this.state.started = true;
+      } else if (event && action === "alert")
+        noise(
+          this.state,
+          party.find((p) => p.me),
+          now,
+        );
       else if (event)
         strike(
           this.state,

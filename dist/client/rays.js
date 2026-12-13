@@ -135,7 +135,7 @@ export function stoneRays(floor, moon, glow) {
     for (let i = 0; i < uniforms.bodyCount.value; i++) {
       const e = near[i],
         pos = e.node.position,
-        s = e.boss ? 1.6 : e.warn ? 1.1 : 1;
+        s = e.boss ? 1.6 : e.spider ? 0.4 : e.warn ? 1.1 : 1;
       uniforms.bodies.value[i].set(pos.x, pos.y + 0.92 * s, pos.z, s);
     }
   };

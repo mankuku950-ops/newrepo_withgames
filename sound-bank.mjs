@@ -267,6 +267,85 @@ voice(
   (u) => 1.42 - 0.59 * u + 0.13 * sin(17 * u),
   (u) => sin(Math.PI * u) ** 0.52,
 );
+// Short breath-led human reactions, with a falling pitch and breathy tails.
+voice(
+  "pain",
+  157,
+  ah,
+  oh,
+  0.32,
+  (u) => 1.15 + 0.34 * Math.sin(5.7 * u) - 0.44 * u,
+  (u) => (1 - exp(-42 * u)) * (1 - u) ** 1.7,
+);
+voice(
+  "gasp",
+  142,
+  eh,
+  ah,
+  0.57,
+  (u) => 0.84 + 0.42 * sin(4.8 * u),
+  (u) => (1 - exp(-18 * u)) * (1 - u) ** 1.3,
+);
+voice(
+  "dying",
+  131,
+  ah,
+  oo,
+  0.47,
+  (u) => 1.37 - 0.81 * u + 0.042 * sin(21 * u),
+  (u) => Math.sin(Math.PI * u ** 0.64) ** 0.8,
+);
+voice(
+  "alarm",
+  102,
+  oo,
+  eh,
+  1.22,
+  (u) => 0.8 + u * 0.65 + 0.16 * sin(18 * u),
+  (u) => Math.sin(Math.PI * u) ** 0.6,
+);
+render(
+  "skitter",
+  (t, u, n) =>
+    n * Math.exp(-((t * 17) % 1) * 8) * Math.sin(Math.PI * u) +
+    0.3 * sweep(t, 1260, 336, 0.1) * exp(-t * 10),
+);
+const earth = resonator(152, 70);
+render(
+  "rift",
+  (t, u, n) =>
+    (earth(n) * 3 + n * 0.13 + 0.24 * sweep(t, 54, 124, 0.43)) *
+    sin(Math.PI * u) ** 0.63,
+);
+function snap(t, n, h) {
+  if (t < 0) return 0;
+  return (
+    (0.93 * n + 0.72 * sweep(t, h, h * 0.38, 0.011)) * exp(-t * 50) +
+    0.28 * sin(h * 17 * t) * exp(-t * 21)
+  );
+}
+render(
+  "release",
+  (t, u, n) =>
+    snap(t, n, 820) +
+    0.86 * snap(t - 0.085, n, 412) +
+    0.24 * n * sin(Math.PI * u),
+);
+render(
+  "seat",
+  (t, u, n) =>
+    snap(t, n, 315) +
+    1.21 * snap(t - 0.071, n, 248) +
+    0.7 * sweep(t, 175, 58, 0.032) * exp(-t * 12),
+);
+render(
+  "cock",
+  (t, u, n) =>
+    0.54 * n * sin(Math.PI * u) * exp(-u * 1.8) +
+    snap(t, n, 602) +
+    1.32 * snap(t - 0.137, n, 941) +
+    0.54 * snap(t - 0.19, n, 510),
+);
 const wav = Buffer.alloc(44 + out.byteLength);
 wav.write("RIFF");
 wav.writeUInt32LE(wav.length - 8, 4);

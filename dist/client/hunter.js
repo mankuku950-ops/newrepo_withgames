@@ -1,98 +1,106 @@
 import * as T from "./vendor/three.module.min.js";
-import { clone } from "./vendor/SkeletonUtils.js";
+import { walker } from "./walkers.js";
+import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
 
-export function hunter(asset, boss = false) {
-  const body = clone(asset.scene);
-  body.name = "Hunter";
-  body.scale.setScalar(boss ? 1.15 : 0.735);
-  body.traverse((m) => {
-    if (m.isSkinnedMesh) m.frustumCulled = false;
-    if (m.isMesh) {
-      if (boss) m.material = m.material.clone();
-      m.material.emissive.setHex(boss ? 0xce3713 : 0x641223);
-      m.material.emissiveMap = m.material.map;
-    }
+// Use the same weighted bodies as the dead. Attach the mantle and spines to
+// the spine and the mask to the skull so they follow the lunge and collapse.
+export function hunter(source, female, index, boss) {
+  const rig = walker(source, female, index);
+  const { body, head } = rig,
+    bones = body.skeleton.bones;
+  const [base, chest] = bones;
+  body.name = boss ? "Ash King" : "Ravager";
+  body.scale.setScalar(boss ? 1.79 : 1.12);
+  body.material = body.material.clone();
+  body.material.color.setHex(boss ? 0x90634c : 0x797e91);
+  body.material.emissive.setHex(boss ? 0x6d1f0c : 0x17091d);
+  const iron = new T.MeshStandardMaterial({
+    color: boss ? 0x47281d : 0x372936,
+    roughness: 0.61,
+    metalness: 0.35,
   });
-  const head = body.getObjectByName("Head");
-  if (boss) {
-    body.name = "The Ash King";
-    const crown = new T.Group(),
-      gold = new T.MeshStandardMaterial({
-        color: 0xffb333,
-        metalness: 0.52,
-        roughness: 0.25,
-        emissive: 0xa24305,
-      });
-    const fire = new T.MeshBasicMaterial({ color: 0xffdb75 });
-    crown.add(
-      new T.Mesh(
-        new T.TorusGeometry(0.46, 0.047, 6, 28).rotateX(Math.PI / 2),
-        gold,
-      ),
+  const hot = new T.MeshBasicMaterial({ color: boss ? 0xffad24 : 0xff3826 });
+  const spikes = [],
+    eyes = [];
+  for (let j = -4; j <= 4; j++) {
+    const a = j * 0.28;
+    spikes.push(
+      new T.ConeGeometry(0.058, (boss ? 0.52 : 0.32) - 0.04 * Math.abs(j), 6)
+        .rotateX(-0.79)
+        .rotateZ(-a)
+        .translate(0.38 * Math.sin(a), 0.58 - 0.018 * Math.abs(j), -0.2),
     );
-    for (let i = 0; i < 10; i++) {
-      const a = (i * Math.PI) / 5;
-      const spike = new T.Mesh(
-        new T.ConeGeometry(0.085, i % 2 ? 0.24 : 0.41, 5),
-        gold,
-      );
-      spike.position.set(0.46 * Math.sin(a), 0.1, 0.46 * Math.cos(a));
-      const jewel = new T.Mesh(new T.OctahedronGeometry(0.056), fire);
-      jewel.position.copy(spike.position);
-      jewel.position.y = i % 2 ? 0.23 : 0.32;
-      crown.add(spike, jewel);
-    }
-    crown.position.y = 3.1;
-    crown.name = "Crown";
-    body.add(crown);
   }
-  const mixer = new T.AnimationMixer(body);
-  const clips = new Map(
-    asset.animations.map((c) => [c.name, mixer.clipAction(c)]),
+  spikes.push(
+    new T.SphereGeometry(1, 12, 9)
+      .scale(0.344, 0.132, 0.226)
+      .translate(0, 0.5, -0.07),
   );
-  const death = clips.get("Death");
-  death.setLoop(T.LoopOnce, 1);
-  death.clampWhenFinished = true;
-  let last;
+  chest.add(new T.Mesh(mergeGeometries(spikes), iron));
+  const mask = [
+    new T.SphereGeometry(1, 14, 9)
+      .scale(0.15, 0.174, 0.155)
+      .translate(0, 0.11, -0.017),
+  ];
+  for (const side of [-1, 1]) {
+    mask.push(
+      new T.ConeGeometry(0.092, 0.28, 5)
+        .rotateX(Math.PI)
+        .translate(side * 0.1, 0.003, 0.035),
+    );
+    eyes.push(
+      new T.SphereGeometry(1, 8, 6)
+        .scale(0.039, 0.009, 0.014)
+        .rotateZ(side * 0.28)
+        .translate(side * 0.052, 0.12, 0.14),
+    );
+  }
+  if (boss)
+    for (let i = -3; i <= 3; i++) {
+      mask.push(
+        new T.ConeGeometry(0.048, 0.31 - 0.043 * Math.abs(i), 5)
+          .rotateZ(-i * 0.22)
+          .translate(i * 0.046, 0.304, 0.025),
+      );
+      eyes.push(
+        new T.OctahedronGeometry(0.025).translate(i * 0.046, 0.27, 0.08),
+      );
+    }
+  head.add(
+    new T.Mesh(mergeGeometries(mask), iron),
+    new T.Mesh(
+      mergeGeometries(eyes.map((g) => (g.index ? g.toNonIndexed() : g))),
+      hot,
+    ),
+  );
   return {
     body,
     head,
-    animate(dt, attack, fall, crouch, air, chasing = true, furious = false) {
-      if (boss) {
-        const crown = body.getObjectByName("Crown");
-        crown.rotation.y += dt * (furious ? 2.1 : 0.73);
-        crown.position.y = 2.94 - 2.78 * fall - 0.83 * crouch;
-        crown.rotation.z = fall * 0.6;
-      }
-      const action = clips.get(
-        fall
-          ? "Death"
-          : air
-            ? "Jump_Idle"
-            : crouch
-              ? "Duck"
-              : attack
-                ? "Punch"
-                : chasing
-                  ? "Run"
-                  : "Walk",
+    animate(dt, attack, fall, crouch, air, moving, furious) {
+      rig.animate(
+        dt * (furious ? 1.6 : 1.27),
+        attack,
+        fall,
+        crouch,
+        air,
+        moving,
       );
-      if (last !== action) {
-        last?.fadeOut(0.09);
-        action.reset().fadeIn(0.09).play();
-        last = action;
+      const coil = (0.34 + 0.48 * crouch + 0.21 * air) * (1 - fall);
+      base.position.y -= 0.38 * crouch + 0.17 * air;
+      chest.rotation.x += coil;
+      head.rotation.x -= coil * 0.9;
+      for (const i of [3, 6]) {
+        bones[i].rotation.x -= crouch * 0.83 + air * 0.7;
+        bones[i + 1].rotation.x += 1.5 * crouch + air * 0.95;
+        bones[i + 2].rotation.x -=
+          (0.22 + 0.45 * air + 0.29 * crouch) * (1 - fall);
+        bones[i + 2].rotation.z +=
+          (i === 3 ? -1 : 1) * (0.25 + 0.64 * air) * (1 - fall);
       }
-      // The room owns translation, the glTF supplies the pose only.
-      action.paused = !!(fall || (crouch && !air) || !chasing);
-      action.timeScale = furious ? 1.72 : attack ? 1.26 : 1.45;
-      if (action.paused)
-        action.time = action.getClip().duration * (fall || crouch * 0.5);
-      mixer.update(dt);
-      body.position.y = -0.26 * air;
+      hot.color.setHex(furious ? 0xffed98 : boss ? 0xff920d : 0xff3925);
     },
   };
 }
-
 export function warning(scene, boss = false) {
   const circle = new T.Group();
   const violet = new T.MeshBasicMaterial({

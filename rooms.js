@@ -119,6 +119,7 @@ export default {
       const party = players.map((p) => ({
         x: p.pose[0],
         z: p.pose[2],
+        sprint: !!p.pose[13],
         slot: p.slot,
         me: p.me,
       }));
@@ -145,7 +146,7 @@ export default {
           if (action === "restart") {
             if (!game.nextWave && game.enemies.every((m) => !m.hp))
               game = fresh(tick + 1);
-          } else if (action === "alert") game.started = true;
+          } else if (action === "alert") noise(game, mine, tick);
           else strike(game, action, mine, tick);
           game.last ??= {};
           game.last[key] = seq;

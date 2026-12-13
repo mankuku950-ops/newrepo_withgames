@@ -11,12 +11,12 @@ import {
 export const gates = [-12, -35];
 export const columns = [-40, -48, -56, -63];
 export const spawns = [
-  [-4, -20],
-  [4, -21],
-  [0, -25],
+  [-7, -23],
+  [7, -27],
+  [-2, -27],
   [-7, -29],
   [8, -32],
-  [-2, -41],
+  [3, -31],
   [3, -42],
   [0, -46],
   [-5, -51],
@@ -36,7 +36,10 @@ export const spawns = [
 // The server chooses a fixed landing spot. Sparse updates still follow the
 // same arc because positions are evaluated against the room clock.
 const hunters = new Set([1, 7, 14, 21, 26, 30]);
-export const windup = 340,
+const spiders = new Set([4, 9, 12, 16, 19, 22, 24, 28]);
+export const safeLine = -17,
+  riseTime = 1100;
+export const windup = 440,
   flight = 470;
 export function leapPose(leap, now) {
   const u = Math.max(0, Math.min(1, (now - leap.start - windup) / flight));
@@ -92,18 +95,19 @@ export function fresh(now) {
     nextWave: 0,
     points: 0,
     headshots: 0,
-    started: false,
+
     enemies: spawns.map(([x, z], i) => {
       const wave = i < 6 ? 1 : i < 16 ? 2 : 3;
       const boss = i === 30,
-        maxHp = boss ? 36 : hunters.has(i) ? 4 : 3;
+        maxHp = boss ? 36 : hunters.has(i) ? 4 : spiders.has(i) ? 2 : 3;
       return {
         x,
         z,
         wave,
         maxHp,
         hp: wave === 1 ? maxHp : 0,
-        yaw: 0,
+        yaw: Math.atan2(-x, 6),
+        ...(spiders.has(i) ? { spider: true } : {}),
         ...(hunters.has(i) ? { hunter: true, y: 0, readyAt: 0 } : {}),
         ...(boss ? { boss: true } : {}),
       };
@@ -246,33 +250,64 @@ function field(players) {
     return v;
   };
 }
+// Each rift belongs to one room. Later waves never regenerate around players.
 function deployWave(game, players) {
   game.wave++;
   game.nextWave = 0;
-  // Spread the wave around the party, including players who stayed on the bridge.
-  const active = [];
-  for (const [id, m] of game.enemies.entries()) {
+  for (const [i, m] of game.enemies.entries()) {
     if (m.wave !== game.wave) continue;
-    const p = players[id % players.length];
-    for (let n = 0; n < 160; n++) {
-      const angle = (id + n) * 2.399963,
-        r = 10 + (n % 12);
-      const x = p.x + Math.sin(angle) * r,
-        z = p.z + Math.cos(angle) * r;
-      if (
-        solid(x, z, 0.75) ||
-        players.some((q) => Math.hypot(x - q.x, z - q.z) < 8) ||
-        active.some((q) => Math.hypot(x - q.x, z - q.z) < 1.9)
-      )
-        continue;
-      m.x = x;
-      m.z = z;
-      break;
+    const [x, z] = spawns[i];
+    // A player may already be standing on a rift. Move it within this room.
+    const clearance = (x, z) =>
+      Math.min(...players.map((p) => Math.hypot(p.x - x, p.z - z)));
+    if (clearance(x, z) < 5) {
+      let best = clearance(x, z);
+      for (let j = 0; j < 32; j++) {
+        const a = j * 2.39996,
+          r = 5 + (j % 6),
+          tx = x + Math.sin(a) * r,
+          tz = z + Math.cos(a) * r;
+        const d = clearance(tx, tz);
+        if (
+          d <= best ||
+          solid(tx, tz, 1) ||
+          zone(tx, tz) !== zone(x, z) ||
+          game.enemies.some(
+            (n) =>
+              n !== m &&
+              n.wave === m.wave &&
+              Math.hypot(n.x - tx, n.z - tz) < 2,
+          )
+        )
+          continue;
+        m.x = tx;
+        m.z = tz;
+        best = d;
+      }
+      m.home = [m.x, m.z];
     }
     m.hp = m.maxHp;
-    m.yaw = Math.atan2(p.x - m.x, p.z - m.z);
-    active.push(m);
+    m.buried = true;
   }
+}
+export function noise(game, p, now) {
+  if (p.z > safeLine) return;
+  for (const m of game.enemies) {
+    if (!m.hp || m.buried || Math.hypot(m.x - p.x, m.z - p.z) > 15) continue;
+    if (zone(p.x, p.z) === zone(m.x, m.z) || clearPath(m, p))
+      remember(m, p, now);
+  }
+}
+function remember(m, p, now) {
+  m.alert = true;
+  m.trail = { x: p.x, z: p.z, until: now + 3800 };
+}
+function senses(m, p, d) {
+  if (p.z > safeLine || d > (m.boss ? 16 : m.hunter ? 12 : 10)) return false;
+  const same = zone(m.x, m.z) === zone(p.x, p.z);
+  if (same && d < (p.sprint ? 8 : 3.7)) return true;
+  const facing = (p.x - m.x) * Math.sin(m.yaw) + (p.z - m.z) * Math.cos(m.yaw);
+  return (m.alert || facing > -0.2 * d || d < 3) && clearPath(m, p);
 }
 export function advance(game, players, now) {
   const dt = Math.min(0.65, Math.max(0, (now - game.time) / 1000));
@@ -286,42 +321,79 @@ export function advance(game, players, now) {
   }
 
   if (!players.length) return;
-  if (!game.started) {
-    // Give players time to join and choose controls at the spawn point.
-    if (!players.some((p) => p.z < 1.5)) return;
-    game.started = true;
-  }
   if (game.nextWave && now >= game.nextWave) deployWave(game, players);
   const active = game.enemies.filter((m) => m.hp);
-  let route;
-  for (const m of active) {
+  for (const [i, m] of game.enemies.entries()) {
+    if (!m.hp) continue;
+    const [hx, hz] = m.home || spawns[i];
+    if (m.buried) {
+      if (
+        !players.some(
+          (p) => p.z <= safeLine && Math.hypot(m.x - p.x, m.z - p.z) < 20,
+        )
+      )
+        continue;
+      delete m.buried;
+      m.opened = now + (i % 4) * 165;
+    }
+    if (m.opened && now < m.opened + riseTime) continue;
     let target,
       d = Infinity;
     for (const p of players) {
       const len = Math.hypot(p.x - m.x, p.z - m.z);
-      if (len < d && (lane(m, p) || (len < 1.5 && clearPath(m, p)))) {
+      if (len < d && Math.hypot(p.x - hx, p.z - hz) < 23 && senses(m, p, len)) {
         d = len;
         target = p;
       }
     }
+    if (target) remember(m, target, now);
     if (m.hunter && pounce(m, target, d, now)) continue;
-    const direct = !!target;
-    if (!direct) {
-      route ??= field(players);
-      target = route(m);
-      if (!target) continue;
-      d = Math.hypot(target.x - m.x, target.z - m.z);
+    const pursuit = !!target;
+    if (!target) {
+      if (m.trail && now < m.trail.until) {
+        target = m.trail;
+        if (Math.hypot(target.x - m.x, target.z - m.z) < 0.32) {
+          // Scan the last known area without knowing the player's new position.
+          m.yaw += 1.55 * dt;
+          m.walking = false;
+          continue;
+        }
+      } else {
+        delete m.trail;
+        delete m.alert;
+        if (Math.hypot(m.x - hx, m.z - hz) < 0.18) {
+          m.yaw = Math.atan2(-hx, 6);
+          delete m.walking;
+          continue;
+        }
+        target = { x: hx, z: hz };
+      }
     }
-    m.yaw = Math.atan2(target.x - m.x, target.z - m.z);
-    const pace = m.hunter ? (enraged(m) ? 7.5 : 5.9) : 2.35 + 0.2 * game.wave;
+    const direct = lane(m, target);
+    if (!direct) {
+      target = field([target])(m);
+      if (!target) continue;
+    }
+    d = Math.hypot(target.x - m.x, target.z - m.z);
+    if (d > 0.08) m.yaw = Math.atan2(target.x - m.x, target.z - m.z);
+    const pace = !m.alert
+      ? 1.7
+      : m.spider
+        ? 3.8
+        : m.hunter
+          ? enraged(m)
+            ? 7.5
+            : 5.9
+          : 2.05 + 0.18 * m.wave;
     const speed = Math.min(
       dt * pace,
-      Math.max(0, d - (direct ? (m.boss ? 1.1 : 0.82) : 0)),
+      Math.max(0, d - (direct && pursuit ? (m.boss ? 1.1 : 0.85) : 0)),
     );
+    m.walking = speed > 0;
     let dx = speed * Math.sin(m.yaw),
       dz = speed * Math.cos(m.yaw);
     for (const other of active) {
-      if (m === other || other.leap) continue;
+      if (m === other || other.leap || other.buried) continue;
       const gap = Math.hypot(m.x - other.x, m.z - other.z);
       if (gap < 1.04 && gap > 0.001) {
         const force = (Math.min(dt * 3, 0.45) * (1.04 - gap)) / gap;
@@ -333,7 +405,11 @@ export function advance(game, players, now) {
     const steps = Math.ceil(Math.hypot(dx, dz) * 6);
     for (let k = 0; k < steps; k++) {
       if (!solid(m.x + dx / steps, m.z, 0.47)) m.x += dx / steps;
-      if (!solid(m.x, m.z + dz / steps, 0.47)) m.z += dz / steps;
+      if (
+        m.z + dz / steps <= safeLine - 0.45 &&
+        !solid(m.x, m.z + dz / steps, 0.47)
+      )
+        m.z += dz / steps;
     }
   }
 }
@@ -343,11 +419,12 @@ export function strike(game, hit, player, now) {
   if (
     hit.round !== game.round ||
     !enemy?.hp ||
+    enemy.buried ||
     Math.hypot(player.x - enemy.x, player.z - enemy.z) > 39 ||
     !clearPath(player, enemy)
   )
     return false;
-  game.started = true;
+  noise(game, player, now);
   enemy.hp = Math.max(0, enemy.hp - damage(hit));
   const earned = (hit.head ? 50 : 0) + (enemy.hp ? 0 : enemy.boss ? 1000 : 100);
   if (hit.head) game.headshots++;

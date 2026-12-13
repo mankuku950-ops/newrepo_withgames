@@ -1,3 +1,6 @@
+import { atlas } from "./atlas.js";
+import { spider } from "./spider.js";
+import { rifts } from "./rifts.js";
 import { firstPerson } from "./hands.js";
 import { hunter, warning } from "./hunter.js";
 import { Loadout, weapons } from "./arsenal.js";
@@ -18,6 +21,9 @@ import {
   leapPose,
   damage,
   lastWave,
+  safeLine,
+  riseTime,
+  noise,
 } from "./siege.js";
 import { effects, encounters, movementSounds } from "./effects.js";
 import { pulse, animatePulse, loadBlasters } from "./pulse.js";
@@ -28,6 +34,14 @@ export async function night(scene, camera, rig, controllers, renderer) {
     encounter = encounters(audio.play, clearPath);
   const loader = new GLTFLoader();
   await loadBlasters(loader);
+  const mapView = atlas(controllers, renderer),
+    portals = rifts(scene);
+  const injury = document.querySelector("#injury"),
+    fallen = document.querySelector("#fallen"),
+    returning = document.querySelector("#returning");
+  let downUntil = 0,
+    heartbeat = 0,
+    threatAt = 0;
   const pack = new Loadout(),
     stations = pickups(scene),
     spray = blood(scene);
@@ -54,7 +68,21 @@ export async function night(scene, camera, rig, controllers, renderer) {
     lastWaveSeen = 1,
     lastPoints = 0,
     lastBreak = 0,
-    alerted = 0;
+    lastNoise = -Infinity;
+  const veil = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.MeshBasicMaterial({
+      color: 0x780010,
+      transparent: true,
+      opacity: 0.57,
+      depthWrite: false,
+      depthTest: false,
+    }),
+  );
+  veil.position.z = -0.26;
+  veil.renderOrder = 2000;
+  veil.visible = false;
+  camera.add(veil);
   const points = document.querySelector("#points"),
     toast = document.querySelector("#award"),
     bossHud = document.querySelector("#boss"),
@@ -117,7 +145,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
     back.scale.set(3.5, 0.62, 0.45);
     gauge.add(back, marker);
     marker.position.z = 0.018;
-    gauge.position.y = m.boss ? 4.18 : m.hunter ? 2.86 : 2.39;
+    gauge.position.y = m.boss ? 4.18 : m.spider ? 1.05 : m.hunter ? 2.58 : 2.32;
     if (m.boss) gauge.scale.setScalar(1.5);
     node.add(gauge);
     node.visible = !!m.hp;
@@ -129,11 +157,12 @@ export async function night(scene, camera, rig, controllers, renderer) {
       hp: m.hp,
       gauge,
       boss: m.boss,
+      spider: m.spider,
       expire: m.hp ? 0 : -1,
     };
   });
   Promise.all(
-    ["realistic-zombie-man", "zombie-woman-character", "hunter"].map((name) =>
+    ["realistic-zombie-man", "zombie-woman-character"].map((name) =>
       loader.loadAsync("./keep/" + name + ".glb"),
     ),
   )
@@ -174,6 +203,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
     lastText = "";
   }
   function swap(id) {
+    if (downUntil) return;
     if (id === undefined ? pack.cycle() : pack.select(id)) {
       equip();
       if (notice.endsWith("EQUIPPED")) noticeUntil = 0;
@@ -181,6 +211,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
     }
   }
   function reload() {
+    if (downUntil) return;
     pack.reload(performance.now());
   }
   swapButton.onclick = () => swap();
@@ -218,7 +249,10 @@ export async function night(scene, camera, rig, controllers, renderer) {
       hearts = 3;
       invincible = noticeUntil = lastSeals = 0;
       lastShot = state.time;
-      alerted = 0;
+      lastNoise = -Infinity;
+      downUntil = 0;
+      fallen.hidden = true;
+      injury.style.opacity = 0;
       lastPoints = state.points;
       lastWaveSeen = state.wave;
       lastBreak = state.nextWave;
@@ -241,10 +275,10 @@ export async function night(scene, camera, rig, controllers, renderer) {
       lastShot = Math.max(lastShot, time);
     }
   }
-  function alertHorde(room) {
-    if (game.started || alerted === game.round) return;
-    alerted = game.round;
-    if (!room.send("alert")) game.started = true;
+  function shotNoise(room, now) {
+    if (eye.z > safeLine || now - lastNoise < 375) return;
+    lastNoise = now;
+    if (!room.send("alert")) noise(game, eye, Date.now());
   }
   function restart(room) {
     if (count() === 0 && !room.send("restart")) {
@@ -256,7 +290,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
   const bounds = new T.Box3(),
     impact = new T.Vector3();
   function fire(ray, room, assist = false, held = false) {
-    if (!ready) return;
+    if (!ready || downUntil) return;
     if (!count()) {
       if (!held && !game.nextWave) restart(room);
       return;
@@ -270,13 +304,19 @@ export async function night(scene, camera, rig, controllers, renderer) {
       dist = 38,
       id = -1;
     for (const [i, e] of group.entries()) {
-      if (!game.enemies[i].hp || !e.node.visible || !e.rig) continue;
+      if (
+        !game.enemies[i].hp ||
+        game.enemies[i].buried ||
+        !e.node.visible ||
+        !e.rig
+      )
+        continue;
       const v = e.node.position;
-      const radius = e.boss ? 1.08 : e.warn ? 0.72 : 0.48;
+      const radius = e.boss ? 0.9 : e.spider ? 0.56 : e.warn ? 0.59 : 0.48;
       bounds.min.set(v.x - radius, v.y, v.z - radius);
       bounds.max.set(
         v.x + radius,
-        v.y + (e.boss ? 3.48 : e.warn ? 2.15 : 1.96),
+        v.y + (e.boss ? 3.48 : e.spider ? 0.73 : e.warn ? 2.15 : 1.96),
         v.z + radius,
       );
       if (
@@ -294,9 +334,15 @@ export async function night(scene, camera, rig, controllers, renderer) {
       let best = 0.994;
       const target = new T.Vector3();
       group.forEach((e, i) => {
-        if (!game.enemies[i].hp || !e.node.visible || !e.rig) return;
+        if (
+          !game.enemies[i].hp ||
+          game.enemies[i].buried ||
+          !e.node.visible ||
+          !e.rig
+        )
+          return;
         target.copy(e.node.position);
-        target.y += 1.15;
+        target.y += e.spider ? 0.33 : 1.15;
         const delta = target.clone().sub(ray.ray.origin),
           d = delta.length(),
           dot = delta.normalize().dot(ray.ray.direction);
@@ -311,13 +357,8 @@ export async function night(scene, camera, rig, controllers, renderer) {
     if (id >= 0 && !assisted) {
       const e = group[id];
       const center = new T.Vector3();
-      if (e.warn) {
-        e.rig.head.getWorldPosition(center);
-        center.y += e.boss ? 0.16 : 0.1;
-      } else {
-        e.rig.head.localToWorld(center.set(0, 0.108, 0.02));
-      }
-      const r = e.boss ? 0.65 : e.warn ? 0.42 : 0.189;
+      e.rig.head.localToWorld(center.set(0, e.spider ? 0 : 0.108, 0.02));
+      const r = e.boss ? 0.34 : e.warn ? 0.218 : 0.189;
       head = ray.ray.distanceSqToPoint(center) < r * r;
       if (head)
         dist = ray.ray
@@ -339,11 +380,11 @@ export async function night(scene, camera, rig, controllers, renderer) {
     }
     if (assisted) {
       end.copy(group[id].node.position);
-      end.y += 1.15;
+      end.y += group[id].spider ? 0.33 : 1.15;
     } else ray.ray.at(dist, end);
     // A missed pulse stops on masonry instead of travelling through the wall.
     if (id < 0) {
-      alertHorde(room);
+      shotNoise(room, now);
       const surface = ray.intersectObjects(surfaces, false)[0];
       if (surface && surface.distance < dist) {
         end.copy(surface.point);
@@ -389,8 +430,8 @@ export async function night(scene, camera, rig, controllers, renderer) {
       eye.setFromMatrixPosition(renderer.xr.getCamera().matrixWorld);
     } else camera.getWorldPosition(eye);
 
-    if (ready && motion.pace > 0.025) alertHorde(room);
-    if (ready && count() && pack.collect(eye.x, eye.z)) {
+    eye.sprint = !!motion.sprint;
+    if (ready && !downUntil && count() && pack.collect(eye.x, eye.z)) {
       equip();
       audio.play("chime", null, 0.5);
       notice = pack.weapon.name.toUpperCase() + "  ·  EQUIPPED";
@@ -402,7 +443,8 @@ export async function night(scene, camera, rig, controllers, renderer) {
     const progress = pack.until
       ? 1 - (pack.until - now) / pack.weapon.reload
       : 0;
-    steps(eye, motion, pack.until ? progress : null);
+    if (!downUntil)
+      steps(eye, motion, pack.until ? progress : null, pack.current);
     if (vr) animatePulse(heldModel, now - firedAt, dt, progress);
     else hands.update(t, dt, motion, now - firedAt, progress);
     spray.step(dt);
@@ -413,7 +455,8 @@ export async function night(scene, camera, rig, controllers, renderer) {
         beam.scale.x = beam.scale.z = Math.max(0, beam.material.opacity);
         beam.visible = beam.material.opacity > 0;
       }
-    if (ready && !room.active) advance(game, [eye], Date.now());
+    if (ready && !room.active)
+      advance(game, downUntil ? [] : [eye], Date.now());
     scenery(t, eye, game.seals, group);
     if (!ready) return;
     if (game.points !== lastPoints) {
@@ -443,7 +486,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
     if (game.wave !== lastWaveSeen) {
       lastWaveSeen = game.wave;
       audio.play(game.wave === lastWave ? "boss" : "horn", null, 0.71);
-      hearts = 3;
+      if (!downUntil) hearts = 3;
       notice =
         game.wave === lastWave
           ? "THE ASH KING HAS RISEN"
@@ -452,6 +495,8 @@ export async function night(scene, camera, rig, controllers, renderer) {
     }
     const found = game.seals.filter(Boolean).length;
     if (found > lastSeals) {
+      if (!downUntil) hearts = 3;
+      audio.play("chime", null, 0.65);
       notice =
         "TEAM CHECKPOINT · " + chambers[game.seals.lastIndexOf(true)].name;
       noticeUntil = t + 2300;
@@ -460,9 +505,49 @@ export async function night(scene, camera, rig, controllers, renderer) {
     (vr ? renderer.xr.getCamera() : camera).getWorldQuaternion(viewRotation);
     const roomTime =
       game.time + (room.active ? Math.min(220, now - syncTime) : 0);
+    mapView(
+      t,
+      eye,
+      vr ? renderer.xr.getCamera() : camera,
+      game,
+      party,
+      pack.owned,
+      roomTime,
+    );
+    portals.begin();
+    let threat;
     for (const [i, e] of group.entries()) {
       const m = game.enemies[i],
         node = e.node;
+      if (m.buried) {
+        e.hp = 0;
+        e.expire = -1;
+        node.visible = false;
+        continue;
+      }
+      const age = roomTime - m.opened;
+      const rising = m.opened && age < riseTime && m.hp;
+      const near = Math.hypot(m.x - eye.x, m.z - eye.z);
+      if (m.opened && m.hp && age < riseTime + 690 && near < 23) {
+        portals.show(m, roomTime);
+        if (e.opened !== m.opened && age >= 0) {
+          e.opened = m.opened;
+          audio.play("rift", m, 0.79, m.spider ? 1.48 : 0.86);
+        }
+      }
+      if (m.alert && m.hp && near < 14) {
+        if (!e.wasAlert && near < 11 && t >= threatAt) {
+          audio.play(
+            m.spider ? "skitter" : "alarm",
+            m,
+            0.93,
+            m.hunter ? 0.74 : 1,
+          );
+          threatAt = t + 850;
+        }
+        if (m.walking && (!threat || near < threat.near)) threat = { m, near };
+      }
+      e.wasAlert = m.alert;
       const pose = m.leap ? leapPose(m.leap, roomTime) : m;
       if (e.warn) {
         e.warn(m.leap, t);
@@ -483,7 +568,12 @@ export async function night(scene, camera, rig, controllers, renderer) {
             : node.position.clone().add(new T.Vector3(0, 1.28, 0));
           spray.burst(point, !m.hp);
           e.contact = null;
-          audio.play(i % 2 ? "shriek" : "roar", m, 0.78, m.hp ? 1.11 : 0.88);
+          audio.play(
+            m.spider ? "skitter" : i % 2 ? "shriek" : "roar",
+            m,
+            0.78,
+            m.hp ? 1.11 : 0.88,
+          );
           audio.play(m.hp ? "hit" : "fall", m, 0.31);
         }
         if (!m.hp) {
@@ -505,17 +595,19 @@ export async function night(scene, camera, rig, controllers, renderer) {
           audio.play("land", m, 0.65, m.boss ? 0.58 : 0.78);
         e.impactAt = 0;
       }
-      e.gauge.visible = !!m.hp;
+      e.gauge.visible = !!m.hp && !rising;
       e.marker.material.color.setHex(
         e.flash > performance.now()
           ? 0xffffff
           : m.boss
             ? 0xff822a
-            : m.hunter
-              ? 0xe479ff
-              : m.hp === 1
-                ? 0xffa136
-                : 0xff2646,
+            : m.spider
+              ? 0xff8859
+              : m.hunter
+                ? 0xe479ff
+                : m.hp === 1
+                  ? 0xffa136
+                  : 0xff2646,
       );
       const a = 1 - Math.exp(-dt * 10);
       if (m.leap) node.position.set(pose.x, pose.y, pose.z);
@@ -524,11 +616,15 @@ export async function night(scene, camera, rig, controllers, renderer) {
         node.position.z += (m.z - node.position.z) * a;
         node.position.y = m.hp ? 0 : Math.max(0, node.position.y - dt * 6);
       }
+      if (rising)
+        node.position.y =
+          -(m.boss ? 3.7 : m.spider ? 0.76 : 2.23) *
+          (1 - T.MathUtils.smoothstep(age, 140, riseTime));
       e.disk.position.y = 0.045 - node.position.y;
 
       const delta = m.yaw - node.rotation.y;
       node.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * a;
-      const near = Math.hypot(m.x - eye.x, m.z - eye.z);
+
       const fighting =
         near < 1.4 ||
         (room.active &&
@@ -539,9 +635,11 @@ export async function night(scene, camera, rig, controllers, renderer) {
       node.visible = visible;
       if (visible && !e.rig) {
         const f = i % 2;
-        e.rig = m.hunter
-          ? hunter(models[2], m.boss)
-          : walker(models[f].scene, !!f, i);
+        e.rig = m.spider
+          ? spider(i)
+          : m.hunter
+            ? hunter(models[f].scene, !!f, i, m.boss)
+            : walker(models[f].scene, !!f, i);
         node.add(e.rig.body);
       }
       if (visible)
@@ -553,7 +651,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
             : 0,
           pose.crouch || 0,
           (pose.y || 0) / 1.45,
-          game.started,
+          m.walking || m.alert,
           m.boss && m.hp <= m.maxHp / 2,
         );
       const fraction = m.hp / m.maxHp;
@@ -562,35 +660,80 @@ export async function night(scene, camera, rig, controllers, renderer) {
       // Cancel the enemy's changing yaw when facing the camera.
       e.gauge.quaternion.copy(node.quaternion).invert().multiply(viewRotation);
     }
-    if (encounter.tick(t, eye, game.enemies, invincible, roomTime)) {
+    portals.end();
+    if (threat && t >= threatAt) {
+      const { m } = threat;
+      audio.play(
+        m.spider ? "skitter" : "stepRight",
+        m,
+        0.76,
+        m.hunter ? 0.66 : 0.82,
+      );
+      threatAt = t + (m.spider ? 435 : m.hunter ? 255 : 510);
+    }
+    if (downUntil && t >= downUntil) {
+      const point = landing(game.seals, room.slot);
+      room.respawn(point);
+      fallen.hidden = true;
+      downUntil = 0;
+      encounter.reset(game.enemies);
+      hearts = 3;
+      invincible = t + 4250;
+      notice = point ? "BACK AT CHECKPOINT" : "RETURNED TO BRIDGE";
+      noticeUntil = t + 1800;
+      audio.play("gasp", null, 0.52);
+    } else if (
+      !downUntil &&
+      eye.z <= safeLine &&
+      encounter.tick(t, eye, game.enemies, invincible, roomTime)
+    ) {
       hearts--;
       invincible = t + 1450;
+      audio.play(
+        !hearts ? "dying" : hearts === 1 ? "gasp" : "pain",
+        null,
+        1.12,
+      );
+      injury.animate(
+        [{ opacity: 0.94 }, { opacity: 0.22, offset: 0.52 }, { opacity: 0 }],
+        710,
+      );
       if (!hearts) {
-        const point = landing(game.seals, room.slot);
-        room.respawn(point);
-        notice = point ? "BACK AT CHECKPOINT" : "RETURNED TO BRIDGE";
-        noticeUntil = t + 1800;
-        hearts = 3;
-        invincible = t + 3300;
+        downUntil = t + 2850;
+        fallen.hidden = false;
+        returning.textContent = game.seals.some(Boolean)
+          ? "RETURNING TO THE LAST SEAL"
+          : "RETURNING TO THE BRIDGE";
       }
     }
+    if (hearts === 1 && t >= heartbeat) {
+      audio.play("hurt", null, 0.32, 0.74);
+      heartbeat = t + 1250;
+      injury.animate(
+        [{ opacity: 0.08 }, { opacity: 0.33 }, { opacity: 0.08 }],
+        1080,
+      );
+    }
+    veil.visible = vr && !!downUntil;
     const remaining = count();
     const boss = game.enemies.find((e) => e.boss);
     const countdown = Math.max(1, Math.ceil((game.nextWave - roomTime) / 1000));
-    const line = game.nextWave
-      ? "WAVE " + (game.wave + 1) + " IN " + countdown + "s"
-      : !remaining
-        ? "CASTLE CLEAR · FIRE TO REPLAY"
-        : t < noticeUntil
-          ? notice
-          : zone(eye.x, eye.z) +
-            " · " +
-            remaining +
-            " undead · " +
-            found +
-            "/" +
-            chambers.length +
-            " seals";
+    const line = downUntil
+      ? "YOU DIED · RETURNING"
+      : game.nextWave
+        ? "WAVE " + (game.wave + 1) + " IN " + countdown + "s"
+        : !remaining
+          ? "CASTLE CLEAR · FIRE TO REPLAY"
+          : t < noticeUntil
+            ? notice
+            : zone(eye.x, eye.z) +
+              " · " +
+              remaining +
+              " undead · " +
+              found +
+              "/" +
+              chambers.length +
+              " seals";
     const health = document.querySelector("#hp");
     const key =
       line +
@@ -671,6 +814,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
   }
   return {
     step,
+    down: () => !!downUntil,
     drawHands: hands.draw,
     swap,
     reload,

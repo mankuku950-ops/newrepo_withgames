@@ -98,7 +98,7 @@ export function buildWing(plan) {
 export const chambers = buildWing(chamberPlan);
 // An old open tab must never join a different map with mismatched enemy IDs.
 export const mapVersion =
-  "waves-1-" +
+  "ambush-1-" +
   Array.from(JSON.stringify(chamberPlan))
     .reduce(
       (hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0,
