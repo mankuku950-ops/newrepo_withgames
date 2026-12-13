@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Quest Lab · Winter Watchtower</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #101725;
+        color: #fff;
+        font:
+          15px system-ui,
+          sans-serif;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+      }
+      #panel {
+        position: absolute;
+        top: 16px;
+        left: 16px;
+        z-index: 2;
+        max-height: calc(100vh - 32px);
+        overflow: auto;
+        max-width: min(410px, calc(100vw - 32px));
+        background: #101725e8;
+        padding: 18px;
+        border: 1px solid #8495b655;
+        border-radius: 16px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 8px;
+      }
+      p {
+        line-height: 1.5;
+        margin: 7px 0;
+        color: #d0d9eb;
+      }
+      #status {
+        font-size: 13px;
+        color: #a6e7d5;
+      }
+      #hint {
+        font-size: 12px;
+      }
+      button {
+        font: inherit;
+      }
+      button {
+        background: #26354f;
+        color: white;
+        border: 1px solid #7084a7;
+        padding: 8px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        margin-top: 8px;
+      }
+      #friends {
+        border-block: 1px solid #62789577;
+        padding: 12px 0;
+        margin: 10px 0;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+        color: #b8f5dd;
+      }
+      input:not([hidden]) {
+        display: block;
+        width: 100%;
+        font: inherit;
+        padding: 9px;
+        border-radius: 7px;
+        border: 1px solid #627895;
+        background: #142238;
+        color: white;
+        margin-top: 8px;
+      }
+      #presence,
+      #roster {
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      #presence {
+        font-weight: bold;
+        color: #ffd396;
+        letter-spacing: 0.03em;
+      }
+      #join,
+      #copy,
+      #create {
+        background: #a6e7d5;
+        color: #101725;
+      }
+      #friends small {
+        display: block;
+        line-height: 1.45;
+        color: #d0d9eb;
+        margin: 8px 0;
+      }
+      #launch {
+        display: block;
+        margin: 12px 0;
+        color: #ffdcac;
+        text-decoration: none;
+        border: 1px solid #977240;
+        padding: 11px;
+        border-radius: 8px;
+        background: #331d25;
+      }
+      .siege #launch,
+      .folded #panel {
+        display: none;
+      }
+      .siege #panel {
+        top: 68px;
+        background: #0b0e17ee;
+        border: 1px solid #a5885b77;
+        width: 340px;
+        max-height: calc(100vh - 88px);
+      }
+      .siege h1 {
+        font:
+          34px Georgia,
+          serif;
+        color: #f2d09c;
+        letter-spacing: 0.04em;
+      }
+      .siege a,
+      .siege summary,
+      .siege #status {
+        color: #dabe94;
+      }
+      .siege button {
+        background: #242735;
+        border-color: #645941;
+      }
+      .siege #enter,
+      .siege #create,
+      .siege #copy,
+      .siege #join {
+        background: #f2ca8b;
+        color: #1d1512;
+      }
+      #fold,
+      #score {
+        position: fixed;
+        z-index: 4;
+        top: 13px;
+        font: 600 12px system-ui;
+        letter-spacing: 0.08em;
+        background: #111421ee;
+        border: 1px solid #b98b5377;
+        color: #ffdcac;
+        border-radius: 7px;
+        padding: 11px 15px;
+        margin: 0;
+      }
+      #fold {
+        left: 16px;
+      }
+      #score {
+        right: 16px;
+        pointer-events: none;
+      }
+      #cross {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        border: 1px solid #aff;
+        border-radius: 50%;
+        width: 9px;
+        height: 9px;
+        pointer-events: none;
+      }
+      #controls {
+        font-size: 13px;
+      }
+      #health {
+        display: none;
+        position: fixed;
+        top: 57px;
+        right: 17px;
+        z-index: 3;
+        background: #131521bd;
+        border-radius: 8px;
+        padding: 5px 9px;
+        pointer-events: none;
+        font: 600 11px system-ui;
+        color: #ffdcac;
+      }
+      .siege #health {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #hp {
+        width: 125px;
+        accent-color: #62dac2;
+        height: 12px;
+      }
+      #micStatus {
+        color: #abf4e1;
+        display: block;
+        font-size: 12px;
+      }
+      #touchpad {
+        display: none;
+      }
+      .touch.siege.folded #touchpad {
+        display: block;
+      }
+      #touchpad > * {
+        position: fixed;
+        z-index: 4;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        background: #1219269c;
+        border: 1px solid #fbe2ba93;
+        border-radius: 50%;
+        color: #ffebca;
+        font-weight: 700;
+      }
+      #pad {
+        width: 108px;
+        height: 108px;
+        bottom: max(20px, env(safe-area-inset-bottom));
+        left: 20px;
+      }
+      #nub {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: #f8dfaa99;
+      }
+      #fire {
+        width: 84px;
+        height: 84px;
+        right: 23px;
+        bottom: max(26px, env(safe-area-inset-bottom));
+        background: #782f2ecc;
+      }
+      #run {
+        width: 60px;
+        height: 60px;
+        right: 34px;
+        bottom: 126px;
+        font-size: 12px;
+      }
+      #run[aria-pressed="true"] {
+        background: #27695e;
+        color: #fff;
+      }
+      #cross {
+        box-shadow:
+          0 0 0 1px #152330,
+          0 0 5px #000;
+        width: 13px;
+        height: 13px;
+      }
+      #cross:after {
+        content: "";
+        position: absolute;
+        inset: 4px;
+        background: white;
+        border-radius: 50%;
+      }
+      #aim {
+        background: #ffd292;
+        color: #151620;
+        font-weight: bold;
+      }
+      @media (max-width: 520px) {
+        #score {
+          font-size: 10px;
+          right: 8px;
+          padding: 10px 8px;
+        }
+        #fold {
+          left: 8px;
+        }
+        #health {
+          top: 50px;
+          right: 8px;
+        }
+        .siege #panel {
+          top: 82px;
+          max-height: calc(100dvh - 100px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <button hidden id="fold">Menu · V</button
+    ><output id="score" hidden>Loading undead…</output>
+    <div id="cross" hidden></div>
+    <div id="health">
+      HP <progress id="hp" value="3" max="3"></progress
+      ><span id="micHud"></span>
+    </div>
+    <div id="touchpad">
+      <div id="pad" aria-label="Move"><div id="nub"></div></div>
+      <button id="run" aria-pressed="false">RUN</button
+      ><button id="fire">FIRE</button>
+    </div>
+    <div id="panel">
+      <h1>Quest Lab</h1>
+      <p>
+        Winter watchtower ·
+        <a style="color: white" href="?garden">Garden demo</a>
+      </p>
+      <a id="launch" href="?castle">Enter Blackthorn · Co-op zombie hunt →</a>
+      <p id="status" role="status">Loading 3D engine…</p>
+      <button hidden id="aim">Mouse look</button>
+      <details id="friends">
+        <summary>Multiplayer · Play together</summary>
+        <p id="presence" role="status">Solo mode</p>
+        <div id="lobby">
+          <small
+            >Anyone with the code can join. Share your nickname, movements and
+            gestures with up to five others.</small
+          >
+          <input
+            id="nickname"
+            placeholder="Your nickname"
+            aria-label="Your nickname"
+            maxlength="18"
+            autocomplete="off"
+          />
+          <button id="create">Create room</button>
+          <input
+            id="code"
+            placeholder="8-character room code"
+            aria-label="Room code"
+            maxlength="8"
+            autocomplete="off"
+            autocapitalize="characters"
+          />
+          <button id="join">Join room</button>
+        </div>
+        <div id="online" hidden>
+          <div id="roster"></div>
+          <small
+            >Voice is optional. Room members who join voice can hear you. Direct
+            audio may reveal your network address to them. Use T or Quest X to
+            mute.</small
+          >
+          <button id="mic">Join voice</button>
+          <button id="mute" hidden>Mute</button>
+          <span id="micStatus" role="status"></span>
+          <button id="copy">Copy invite</button>
+          <button id="wave">Wave</button> <button id="leave">Leave</button>
+          <small
+            >Wave with H or right B. Exit VR, then select Leave. Your music
+            stays local.</small
+          >
+        </div>
+      </details>
+      <p id="hint">
+        VR: left thumbstick moves; right thumbstick snap-turns; trigger toggles
+        windows. Follow the tracks through the open gate. Desktop: drag to look,
+        WASD to walk, M for music. Change weather with F or the right controller
+        A button.
+      </p>
+      <p id="controls" hidden>
+        PC · WASD, Shift to run, Mouse look to aim, click or Space to fire. Esc
+        releases the mouse. Phone · Select Play with touch, steer left, swipe on
+        the right to look, tap targets or hold FIRE. Quest · Hold left grip to
+        run. Right trigger fires. X toggles mute after joining voice.
+      </p>
+      <button id="weather">Weather · Snow</button
+      ><span id="assets" role="status"></span>
+      <button id="gate">At the gate</button>
+      <button id="music">Play original</button>
+      <button id="reset">Reset view</button>
+      <button id="enter" hidden>Enter VR</button>
+      <p id="stats"></p>
+      <div id="audioTools">
+        <button id="youtube">YouTube music</button>
+        <button id="choose">Load audio file</button>
+        <input type="file" id="file" accept="audio/*" hidden />
+        <div id="player" hidden>
+          <p>
+            Desktop only · Playback stops on VR entry.
+            <a
+              style="color: white"
+              href="https://youtu.be/eaUHzJkUNi4"
+              target="_blank"
+              rel="noopener"
+              >Open on YouTube</a
+            >
+          </p>
+        </div>
+      </div>
+    </div>
+    <style>
+      #enter {
+        background: #a6e7d5;
+        color: #101725;
+        padding: 9px 16px;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      #stats {
+        font-size: 12px;
+      }
+    </style>
+    <script>
+      window.addEventListener(
+        "error",
+        (e) =>
+          (document.querySelector("#status").textContent =
+            e.message || "Loading failed. Reload in a WebGL 2 browser."),
+        true,
+      );
+    </script>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
