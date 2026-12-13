@@ -135,8 +135,10 @@ export class GameRoom extends DurableObject {
       }));
       advance(this.state, party, now);
       if (event && action === "restart") {
-        if (this.state.enemies.every((m) => !m.hp)) this.state = fresh(now + 1);
-      } else if (event)
+        if (!this.state.nextWave && this.state.enemies.every((m) => !m.hp))
+          this.state = fresh(now + 1);
+      } else if (event && action === "alert") this.state.started = true;
+      else if (event)
         strike(
           this.state,
           action,

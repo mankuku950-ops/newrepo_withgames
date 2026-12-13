@@ -1,4 +1,4 @@
-# Quest Lab 0.11 · Blackthorn
+# Quest Lab 0.12 · Blackthorn
 
 A six-player browser game for Meta Quest 3S, desktop and mobile. Cloudflare opens the castle by default. Use `/?winter` for the watchtower and `/?garden` for the original garden.
 
@@ -59,11 +59,15 @@ The engine skips distant enemy simulation, hides distant chambers and builds eac
 
 In Quest Browser, open Multiplayer, choose a nickname, create a room and share Copy invite. Friends can also open Blackthorn and enter the same room code. Confirm names, then enter VR. You can play solo by skipping the room. Everyone gets a Stormcoil automatic pulse gun, including late arrivals. No friendly fire. The room holds up to six.
 
+Move or fire to start a wave of six enemies. The next two waves send ten and sixteen enemies, respectively, with a 4.5 second break and a health refill between waves. Zombies follow players through doorways and around obstacles. The Ash King appears in the last wave. His crown and amber warning ring distinguish him from the other Hunters. He charges and leaps more often below half health.
+
+The team earns 100 points per defeat and 1,000 for the Ash King. A headshot (HS) adds 50 points and triples damage. Only a direct hit can earn the bonus. The counter shows the team's combined points. The server counts points and shared damage once per accepted hit. As with ordinary hits, the game trusts the co-op client to classify headshots.
+
 Cross the bridge, clear the courtyard and enter the vaulted hall. The two left exits lead to the Archives and Crypt. The two right exits lead to the Chapel and Vault. Each pair connects through its own passage. Red markers identify ordinary zombies. Six of the 32 enemies are winged Hunters with violet markers. When a Hunter crouches, step out of the violet circle before it lands. The landing spot stays fixed once the warning starts. The team shares enemy positions, damage and remaining count. Follow the central carpet through the far arch to the Ember Forge, Moonwell and Star Chamber. Pass through each floating crystal to light a team checkpoint. The crystal rises and turns gold. The counter shows the current area, enemies remaining and seals collected. Hold up the right controller to read it in VR.
 
 Walk up to the glowing pedestals to collect the Moon Pistol on the bridge and the Ember Repeater in the courtyard. Both are also available in the great hall. Each player has their own pickups and keeps them through respawns until the next round.
 
-The Stormcoil and Ember Repeater each hold 30 shots and take two hits to defeat an enemy. The Moon Pistol holds 12 shots and defeats an enemy in one hit. Each weapon remembers its remaining shots. Empty magazines reload automatically from an unlimited reserve. Switching interrupts a reload.
+The Stormcoil and Ember Repeater each hold 30 shots and deal one point of damage. The Moon Pistol holds 12 shots and deals two points. Zombies have 3 HP, Hunters 4 HP and the Ash King 36 HP. Each weapon remembers its remaining shots. Empty magazines reload automatically from an unlimited reserve. Switching interrupts a reload.
 
 After three hits you respawn at the team's furthest checkpoint or at the bridge if no crystal is active. Late arrivals use that checkpoint too. Seals last for the current round. After the team clears all 32 enemies, fire again for a new round.
 
@@ -80,9 +84,13 @@ Space and the touch Jump button launch one jump per press. You can steer and fir
 
 On desktop and mobile, the gauntlets follow your stride, raise the weapon while sprinting and settle after landing. Firing brings the weapon back down. The system reduced-motion preference softens this movement. The reticle expands on each pulse. White marks indicate a hit, gold marks indicate a finishing hit. Confirmed hits produce a brief spray of blood and a low roar or high shriek according to the creature model. In co-op these are local predictions and the shared enemy count confirms the result.
 
+## Lighting
+
+The Ray tracing button toggles a WebGL 2 shader on the cobblestone floor. Each fragment traces a reflection ray toward nearby torch flames and a shadow ray toward the moon. The shader uses boxes for gate walls and ellipsoids for up to six nearby creatures. This effect is limited to the stone floor. It does not require hardware ray tracing. The setting is saved on this device.
+
 ## Castle sound
 
-Click, tap or select Enter VR to enable sound. Turn your head or camera to hear growls change direction. A snarl warns of a lunge. Back out of reach during the 360 ms warning to avoid damage. A low double thump confirms health loss. Close the menu or release the control after clearing the castle, then press again to replay.
+Click, tap or select Enter VR to enable sound. Stone footsteps follow travel distance, and landing has its own sound. During a reload the gauntlet exchanges a rune cell with three timed sounds. VR leaves hands under physical tracking and animates the cell on the controller. Turn your head or camera to hear growls change direction. A snarl warns of a lunge. Back out of reach during the 360 ms warning to avoid damage. A low double thump confirms health loss. Close the menu or release the control after clearing the castle, then press again to replay.
 
 The original sound effects live in `dist/client/keep/storm.wav`. Use `npm run sound` after editing `sound-bank.mjs` or the timing in `dist/client/clips.js`. Commit the rebuilt WAV with the source. The mixer loads the bank once, limits simultaneous effects and remembers mute on this device. `npm test` checks the clips, timing, attack cancellation and held fire. Test stereo and trigger release on the headset as well.
 

@@ -78,23 +78,26 @@ try {
   teammate.dispose();
   console.log("Passed co-op jump, landing and hand movement");
   const hit = { id: 0, round: castle.round };
-  await Promise.all([hero(hit, inside), ally(hit, inside)]);
+  await Promise.all([hero({ ...hit, weapon: 1 }, inside), ally(hit, inside)]);
   const cleared = (await ally(null, inside)).state;
   assert.equal(cleared.enemies[0].hp, 0);
   assert.equal(cleared.shots.length, 2);
   assert.equal(
     (await hero({ ...hit, id: 1 }, { ...inside, seq: 2 })).state.enemies[1].hp,
-    2,
+    4,
   );
   await hero({ ...hit, weapon: 3 }, inside, 400);
   await hero(null, { pose: [...inside.pose, 2, 3] }, 400);
   const extended = [...inside.pose, 1, 1];
-  await hero({ ...hit, id: 1, weapon: 1 }, { pose: extended });
+  await hero({ ...hit, head: 1 }, inside, 400);
+  await hero({ ...hit, id: 1, weapon: 1, head: true }, { pose: extended });
   const observer = await ally(null, inside);
   assert.deepEqual(observer.players.find((p) => !p.me).pose, extended);
   assert.equal(observer.state.enemies[1].hp, 0);
   assert.equal(observer.state.enemies[1].leap, null);
   assert.equal(observer.state.shots.at(-1)[3], 1);
+  assert.equal(observer.state.points, 250);
+  assert.equal(observer.state.headshots, 1);
   const lastSeal = chambers.at(-1).seal;
   const remote = { pose: [0, 1.6, lastSeal, ...Array(9).fill(0)] };
   await hero({ id: 0, round: castle.round }, remote);
@@ -103,18 +106,35 @@ try {
   assert.equal((await late()).state.seals.at(-1), true);
   assert.equal((await late()).state.enemies[0].hp, 0);
   assert.equal((await hero("restart")).state.round, castle.round);
-  for (let id = 1; id < castle.enemies.length; id++) {
-    const e = castle.enemies[id],
-      p = { pose: [e.x, 1.6, e.z + 0.36, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
-    await hero({ id, round: castle.round }, p);
-    await ally({ id, round: castle.round }, p);
+  let current = (await hero(null, inside)).state;
+  for (let wave = 1; wave <= 3; wave++) {
+    assert.equal(current.wave, wave);
+    for (let id = 0; id < current.enemies.length; id++) {
+      while (current.enemies[id].hp) {
+        const e = current.enemies[id];
+        const pose = [e.x, 1.6, e.z, ...Array(9).fill(0)];
+        const before = e.hp;
+        current = (await hero({ ...hit, id, weapon: 1, head: true }, { pose }))
+          .state;
+        assert(current.enemies[id].hp < before);
+      }
+    }
+    if (wave < 3) {
+      assert(current.nextWave);
+      assert.equal((await hero("restart", inside)).state.round, castle.round);
+      await new Promise((r) => setTimeout(r, 4700));
+      current = (await hero(null, inside)).state;
+    }
   }
+  assert.equal(current.headshots, 36);
+  assert.equal(current.points, 5900);
+  assert.equal((await late()).state.points, current.points);
   assert((await hero()).state.enemies.every((m) => m.hp === 0));
   const again = (await hero("restart")).state;
   assert.notEqual(again.round, castle.round);
   assert(!again.seals.some(Boolean));
   assert.equal((await late()).state.round, again.round);
-  assert.equal((await ally(hit, inside)).state.enemies[0].hp, 2);
+  assert.equal((await ally(hit, inside)).state.enemies[0].hp, 3);
   console.log(
     `Passed co-op, checkpoints, late join, full ${castle.enemies.length}-zombie clear and replay`,
   );

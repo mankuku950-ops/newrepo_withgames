@@ -5,7 +5,7 @@ import { animatePulse, pulse } from "./pulse.js";
 
 // The off-hand braces the crystal housing. Build both gauntlets as one mesh
 // in prop space, with a continuous cuff from each palm past the view edge.
-function gauntlets(single) {
+function gauntlet(left) {
   const parts = [],
     axis = new T.Vector3(0, 1, 0);
   const hide = 0x54352e,
@@ -55,7 +55,7 @@ function gauntlets(single) {
     for (let i = 0.54; i < 0.9; i += 0.11)
       band(i, i + 0.073, 0.058 + i * 0.05, 0.054 + i * 0.05, seam);
   }
-  if (!single) {
+  if (left) {
     sleeve([-0.088, -0.114, -0.214], [-0.51, -0.34, 0.066]);
 
     pad(-0.06, -0.092, -0.231, 0.066, 0.058, 0.085, hide);
@@ -71,14 +71,15 @@ function gauntlets(single) {
     pad(-0.093, -0.011, -0.246, 0.026, 0.027, 0.055, hide);
     pad(-0.109, -0.004, -0.26, 0.013, 0.022, 0.029, steel);
     pad(-0.118, -0.002, -0.26, 0.006, 0.012, 0.014, brass);
-  }
-  sleeve([0.056, -0.115, 0.04], [0.24, -0.31, 0.25]);
-  pad(0.038, -0.096, 0.022, 0.063, 0.072, 0.057, hide);
-  pad(0.006, -0.083, 0.052, 0.059, 0.029, 0.031, seam, -0.37);
-  for (let i = 0; i < 4; i++) {
-    const y = -0.06 - i * 0.025;
-    pad(-0.012, y, -0.022 + i * 0.006, 0.046, 0.016, 0.027, hide);
-    pad(-0.042, y, -0.004 + i * 0.006, 0.019, 0.014, 0.024, seam);
+  } else {
+    sleeve([0.056, -0.115, 0.04], [0.24, -0.31, 0.25]);
+    pad(0.038, -0.096, 0.022, 0.063, 0.072, 0.057, hide);
+    pad(0.006, -0.083, 0.052, 0.059, 0.029, 0.031, seam, -0.37);
+    for (let i = 0; i < 4; i++) {
+      const y = -0.06 - i * 0.025;
+      pad(-0.012, y, -0.022 + i * 0.006, 0.046, 0.016, 0.027, hide);
+      pad(-0.042, y, -0.004 + i * 0.006, 0.019, 0.014, 0.024, seam);
+    }
   }
   return new T.Mesh(
     mergeGeometries(parts),
@@ -97,11 +98,12 @@ export function firstPerson(camera, renderer) {
     lens = new T.PerspectiveCamera();
   const grip = new T.Group();
   const props = weapons.map((_, id) => pulse(id));
-  const gloves = [gauntlets(false), gauntlets(true)];
+  const support = gauntlet(true),
+    palm = gauntlet(false);
   let prop = props[0],
     selected = 0,
     lift = 0;
-  prop.add(gloves[0]);
+  grip.add(support, palm);
   grip.add(prop);
   const key = new T.DirectionalLight(0xffe2b9, 2.7);
   key.position.set(-3, 4, 2);
@@ -122,7 +124,7 @@ export function firstPerson(camera, renderer) {
       grip.remove(prop);
       selected = id;
       prop = props[id];
-      prop.add(gloves[id === 1 ? 1 : 0]);
+
       grip.add(prop);
       flare.color.setHex(weapons[id].color);
     },
@@ -159,11 +161,29 @@ export function firstPerson(camera, renderer) {
       const raise = lift * (reduced.matches ? 0.38 : 1);
       const dip = Math.sin(Math.PI * reload) * amount;
       grip.position.x += raise * (0.054 - 0.026 * narrow);
-      grip.position.y += 0.026 * raise - 0.098 * dip;
-      grip.rotation.x += raise * 0.96 - 0.28 * dip;
+      grip.position.y += 0.026 * raise + 0.086 * dip;
+      grip.rotation.x += raise * 0.96 + 0.12 * dip;
       grip.rotation.y -= raise * 0.39;
-      grip.rotation.z += 0.29 * raise + 0.57 * dip;
-      animatePulse(prop, age, dt);
+      grip.rotation.z += 0.29 * raise - 0.33 * dip;
+      grip.rotation.y += dip * 0.18;
+      // Release the foregrip, reach below the frame, bring up a glowing
+      // replacement and follow it into the socket before returning to rest.
+      const reach =
+        T.MathUtils.smoothstep(reload, 0, 0.16) *
+        (1 - T.MathUtils.smoothstep(reload, 0.76, 1));
+      const liftCell =
+        T.MathUtils.smoothstep(reload, 0.14, 0.34) *
+        (1 - T.MathUtils.smoothstep(reload, 0.39, 0.75));
+      support.visible = selected !== 1 || reload > 0;
+      support.position.set(
+        -0.055 * reach - 0.174 * liftCell,
+        0.048 * reach - 0.24 * liftCell,
+        0.12 * reach,
+      );
+      if (selected === 1) support.position.y -= 0.38 * (1 - reach);
+      support.rotation.z = -0.21 * liftCell;
+      animatePulse(prop, age, dt, reload);
+      palm.position.z = prop.position.z;
       prop.rotation.x = Math.max(0, 1 - age / 108) ** 2 * 0.052 * amount;
       flare.intensity = 0.026 + 0.54 * Math.max(0, 1 - age / 95);
     },

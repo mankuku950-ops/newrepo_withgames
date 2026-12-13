@@ -329,6 +329,99 @@
         align-items: center;
         gap: 6px;
       }
+      #battle,
+      #award,
+      #boss {
+        pointer-events: none;
+        position: fixed;
+        z-index: 3;
+        color: #ffdb92;
+        font: 700 12px system-ui;
+        letter-spacing: 0.08em;
+      }
+      #battle {
+        display: none;
+        left: 16px;
+        top: 66px;
+        border-left: 2px solid #f6bb5c;
+        padding: 8px 20px 8px 11px;
+        background: linear-gradient(90deg, #0a0f1bea, #0a0f1b77, transparent);
+      }
+      .siege.folded #battle {
+        display: grid;
+        gap: 3px;
+      }
+      #points {
+        font: 600 11px system-ui;
+        color: #fff6dd;
+        letter-spacing: 0.045em;
+        white-space: pre;
+      }
+      #award {
+        top: 42%;
+        left: 50%;
+        translate: -50%;
+        text-shadow:
+          0 2px 4px #030306,
+          0 1px 10px #300;
+        opacity: 0;
+        white-space: nowrap;
+      }
+      #boss {
+        left: 50%;
+        translate: -50%;
+        top: 13px;
+        min-width: 240px;
+        width: 27vw;
+        text-align: center;
+        background: #150c1be8;
+        border: 1px solid #c4834388;
+        padding: 8px 12px;
+        letter-spacing: 0.16em;
+      }
+      #bossLife {
+        display: block;
+        margin-top: 6px;
+        width: 100%;
+        height: 6px;
+        appearance: none;
+        background: #382235;
+        border: 0;
+      }
+      #bossLife::-webkit-progress-bar {
+        background: #382235;
+      }
+      #bossLife::-webkit-progress-value {
+        background: linear-gradient(90deg, #a71934, #ff9042);
+      }
+      #bossLife::-moz-progress-bar {
+        background: #ff6333;
+      }
+      @media (max-width: 880px) {
+        #boss {
+          top: auto;
+          bottom: 22px;
+          font-size: 10px;
+          min-width: 150px;
+        }
+        #battle {
+          left: 9px;
+          top: 59px;
+          font-size: 10px;
+          padding: 6px 9px;
+        }
+        #points {
+          font-size: 9px;
+        }
+      }
+      @media (max-width: 520px) {
+        #battle {
+          top: 136px;
+        }
+        #boss {
+          bottom: 19%;
+        }
+      }
       #hp {
         width: 125px;
         accent-color: #62dac2;
@@ -553,6 +646,12 @@
     ><output id="score" hidden>Loading undead…</output>
     <div id="cross" hidden></div>
     <div id="hit" aria-hidden="true"></div>
+    <div id="battle"><strong id="wave"></strong><span id="points"></span></div>
+    <div id="award"></div>
+    <div hidden id="boss">
+      <b id="bossName"></b
+      ><progress id="bossLife" max="36" value="36"></progress>
+    </div>
     <div id="health">
       HP <progress id="hp" value="3" max="3"></progress
       ><span id="micHud"></span>
@@ -649,6 +748,7 @@
       ><span id="assets" role="status"></span>
       <button id="gate">At the gate</button>
       <button id="music">Play original</button>
+      <button hidden id="tracing"></button>
       <button hidden id="effects" aria-pressed="true">Effects on</button>
       <button id="reset">Reset view</button>
       <button id="enter" hidden>Enter VR</button>

@@ -529,7 +529,7 @@ if (castle) {
   document.querySelector("#panel p").innerHTML =
     '<a href="?winter">Winter tower</a> &nbsp; · &nbsp; <a href="?garden">Garden</a>';
   document.querySelector("#hint").textContent =
-    "Claim the three crystal seals beyond the Great Hall. Dodge the violet rings before Hunters land. Three hits send you back to your last checkpoint.";
+    "Move or fire to start three waves. Dodge Hunter rings and defeat the Ash King. Headshots earn 50 bonus points.";
   document.querySelector("#score").hidden = false;
   document.querySelector("#controls").hidden = false;
   document.querySelector("#music").textContent = "Castle ambience";

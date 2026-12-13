@@ -9,12 +9,22 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
 import { walker } from "./walkers.js";
 
 import { fortress } from "./fortress.js";
-import { fresh, advance, strike, clearPath, zone, leapPose } from "./siege.js";
-import { effects, encounters } from "./effects.js";
+import {
+  fresh,
+  advance,
+  strike,
+  clearPath,
+  zone,
+  leapPose,
+  damage,
+  lastWave,
+} from "./siege.js";
+import { effects, encounters, movementSounds } from "./effects.js";
 import { pulse, animatePulse, loadBlasters } from "./pulse.js";
 
 export async function night(scene, camera, rig, controllers, renderer) {
   const audio = effects(),
+    steps = movementSounds(audio.play),
     encounter = encounters(audio.play, clearPath);
   const loader = new GLTFLoader();
   await loadBlasters(loader);
@@ -41,7 +51,17 @@ export async function night(scene, camera, rig, controllers, renderer) {
   let lastMotion;
   let heldModel = heldModels[0],
     syncTime = performance.now(),
-    previousReload = 0;
+    lastWaveSeen = 1,
+    lastPoints = 0,
+    lastBreak = 0,
+    alerted = 0;
+  const points = document.querySelector("#points"),
+    toast = document.querySelector("#award"),
+    bossHud = document.querySelector("#boss"),
+    bossLife = document.querySelector("#bossLife"),
+    waveHud = document.querySelector("#wave");
+  const flashLight = new T.PointLight(0x82ffff, 0, 5, 1.6);
+  scene.add(flashLight);
   right.add(heldModel);
   const panel = document.createElement("canvas");
   panel.width = 512;
@@ -89,14 +109,27 @@ export async function night(scene, camera, rig, controllers, renderer) {
       markerGeometry,
       new T.MeshBasicMaterial({ color: 0xf13846 }),
     );
-    marker.position.y = 2.04;
-    node.add(marker);
+    const gauge = new T.Group();
+    const back = new T.Mesh(
+      markerGeometry,
+      new T.MeshBasicMaterial({ color: 0x170f21 }),
+    );
+    back.scale.set(3.5, 0.62, 0.45);
+    gauge.add(back, marker);
+    marker.position.z = 0.018;
+    gauge.position.y = m.boss ? 4.18 : m.hunter ? 2.86 : 2.39;
+    if (m.boss) gauge.scale.setScalar(1.5);
+    node.add(gauge);
+    node.visible = !!m.hp;
     return {
       node,
       marker,
       disk,
-      warn: m.hunter ? warning(scene) : null,
-      hp: 2,
+      warn: m.hunter ? warning(scene, m.boss) : null,
+      hp: m.hp,
+      gauge,
+      boss: m.boss,
+      expire: m.hp ? 0 : -1,
     };
   });
   Promise.all(
@@ -185,6 +218,10 @@ export async function night(scene, camera, rig, controllers, renderer) {
       hearts = 3;
       invincible = noticeUntil = lastSeals = 0;
       lastShot = state.time;
+      alerted = 0;
+      lastPoints = state.points;
+      lastWaveSeen = state.wave;
+      lastBreak = state.nextWave;
     }
     syncTime = performance.now();
     game = state;
@@ -204,18 +241,24 @@ export async function night(scene, camera, rig, controllers, renderer) {
       lastShot = Math.max(lastShot, time);
     }
   }
+  function alertHorde(room) {
+    if (game.started || alerted === game.round) return;
+    alerted = game.round;
+    if (!room.send("alert")) game.started = true;
+  }
   function restart(room) {
     if (count() === 0 && !room.send("restart")) {
       room.respawn();
       apply(fresh(Date.now()), []);
     }
   }
+  const viewRotation = new T.Quaternion();
   const bounds = new T.Box3(),
     impact = new T.Vector3();
   function fire(ray, room, assist = false, held = false) {
     if (!ready) return;
     if (!count()) {
-      if (!held) restart(room);
+      if (!held && !game.nextWave) restart(room);
       return;
     }
     const now = performance.now();
@@ -223,14 +266,19 @@ export async function night(scene, camera, rig, controllers, renderer) {
     firedAt = now;
     audio.play("pulse", null, 0.53, pack.weapon.pitch);
     let assisted = false,
+      head = false,
       dist = 38,
       id = -1;
     for (const [i, e] of group.entries()) {
-      if (!game.enemies[i].hp || !e.node.visible) continue;
+      if (!game.enemies[i].hp || !e.node.visible || !e.rig) continue;
       const v = e.node.position;
-      const radius = e.warn ? 0.72 : 0.48;
+      const radius = e.boss ? 1.08 : e.warn ? 0.72 : 0.48;
       bounds.min.set(v.x - radius, v.y, v.z - radius);
-      bounds.max.set(v.x + radius, v.y + (e.warn ? 2.15 : 1.96), v.z + radius);
+      bounds.max.set(
+        v.x + radius,
+        v.y + (e.boss ? 3.48 : e.warn ? 2.15 : 1.96),
+        v.z + radius,
+      );
       if (
         ray.ray.intersectBox(bounds, impact) &&
         clearPath(ray.ray.origin, v)
@@ -246,7 +294,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
       let best = 0.994;
       const target = new T.Vector3();
       group.forEach((e, i) => {
-        if (!game.enemies[i].hp || !e.node.visible) return;
+        if (!game.enemies[i].hp || !e.node.visible || !e.rig) return;
         target.copy(e.node.position);
         target.y += 1.15;
         const delta = target.clone().sub(ray.ray.origin),
@@ -259,6 +307,22 @@ export async function night(scene, camera, rig, controllers, renderer) {
           dist = d;
         }
       });
+    }
+    if (id >= 0 && !assisted) {
+      const e = group[id];
+      const center = new T.Vector3();
+      if (e.warn) {
+        e.rig.head.getWorldPosition(center);
+        center.y += e.boss ? 0.16 : 0.1;
+      } else {
+        e.rig.head.localToWorld(center.set(0, 0.108, 0.02));
+      }
+      const r = e.boss ? 0.65 : e.warn ? 0.42 : 0.189;
+      head = ray.ray.distanceSqToPoint(center) < r * r;
+      if (head)
+        dist = ray.ray
+          .closestPointToPoint(center, impact)
+          .distanceTo(ray.ray.origin);
     }
     const vr = renderer.xr.isPresenting;
     const from = new T.Vector3(),
@@ -279,12 +343,15 @@ export async function night(scene, camera, rig, controllers, renderer) {
     } else ray.ray.at(dist, end);
     // A missed pulse stops on masonry instead of travelling through the wall.
     if (id < 0) {
+      alertHorde(room);
       const surface = ray.intersectObjects(surfaces, false)[0];
       if (surface && surface.distance < dist) {
         end.copy(surface.point);
         sparks.burst(end, false);
       }
     }
+    flashLight.position.copy(from);
+    flashLight.color.setHex(pack.weapon.color);
     trace(from, end, pack.current);
     if (id >= 0) {
       group[id].contact = { at: end, time: now };
@@ -292,8 +359,11 @@ export async function night(scene, camera, rig, controllers, renderer) {
         const screen = end.clone().project(camera);
         marker.style.left = 50 + screen.x * 50 + "%";
         marker.style.top = 50 - screen.y * 50 + "%";
-        marker.style.color =
-          game.enemies[id].hp === 1 || pack.current === 1 ? "#ffb34f" : "#fff";
+        marker.style.color = head
+          ? "#ffe174"
+          : game.enemies[id].hp <= damage({ weapon: pack.current, head })
+            ? "#ffb34f"
+            : "#fff";
         marker.animate(
           [
             { opacity: 1, scale: "1.4" },
@@ -302,7 +372,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
           205,
         );
       }
-      const action = { id, round: game.round, weapon: pack.current };
+      const action = { id, round: game.round, weapon: pack.current, head };
       if (!room.send(action)) strike(game, action, eye, Date.now());
       group[id].flash = performance.now() + 140;
     }
@@ -319,6 +389,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
       eye.setFromMatrixPosition(renderer.xr.getCamera().matrixWorld);
     } else camera.getWorldPosition(eye);
 
+    if (ready && motion.pace > 0.025) alertHorde(room);
     if (ready && count() && pack.collect(eye.x, eye.z)) {
       equip();
       audio.play("chime", null, 0.5);
@@ -327,12 +398,12 @@ export async function night(scene, camera, rig, controllers, renderer) {
     }
     stations(eye, t, dt, pack.owned);
     pack.update(now);
-    if (pack.until && !previousReload) audio.play("reload", null, 0.29);
-    previousReload = pack.until;
+    flashLight.intensity = 5 * Math.max(0, 1 - (now - firedAt) / 115);
     const progress = pack.until
       ? 1 - (pack.until - now) / pack.weapon.reload
       : 0;
-    if (vr) animatePulse(heldModel, now - firedAt, dt);
+    steps(eye, motion, pack.until ? progress : null);
+    if (vr) animatePulse(heldModel, now - firedAt, dt, progress);
     else hands.update(t, dt, motion, now - firedAt, progress);
     spray.step(dt);
     audio.listen(t, eye, vr ? renderer.xr.getCamera() : camera);
@@ -343,8 +414,42 @@ export async function night(scene, camera, rig, controllers, renderer) {
         beam.visible = beam.material.opacity > 0;
       }
     if (ready && !room.active) advance(game, [eye], Date.now());
-    scenery(t, eye, game.seals);
+    scenery(t, eye, game.seals, group);
     if (!ready) return;
+    if (game.points !== lastPoints) {
+      const award = game.award;
+      if (award && (!room.active || award.slot === room.slot)) {
+        toast.textContent =
+          (award.boss ? "BOSS DOWN" : award.head ? "HEADSHOT" : "UNDEAD DOWN") +
+          "  +" +
+          award.earned;
+        toast.animate(
+          [
+            { opacity: 1, transform: "translateY(0)" },
+            { opacity: 1, offset: 0.66 },
+            { opacity: 0, transform: "translateY(-24px)" },
+          ],
+          960,
+        );
+        if (award.head) audio.play("skull", null, 0.64);
+      }
+      lastPoints = game.points;
+      if (!count() && !game.nextWave) audio.play("victory", null, 0.64);
+    }
+    if (game.nextWave !== lastBreak) {
+      lastBreak = game.nextWave;
+      if (lastBreak) audio.play("chime", null, 0.49, 0.72);
+    }
+    if (game.wave !== lastWaveSeen) {
+      lastWaveSeen = game.wave;
+      audio.play(game.wave === lastWave ? "boss" : "horn", null, 0.71);
+      hearts = 3;
+      notice =
+        game.wave === lastWave
+          ? "THE ASH KING HAS RISEN"
+          : "WAVE " + game.wave + " · INCOMING";
+      noticeUntil = t + 1800;
+    }
     const found = game.seals.filter(Boolean).length;
     if (found > lastSeals) {
       notice =
@@ -352,6 +457,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
       noticeUntil = t + 2300;
     }
     lastSeals = found;
+    (vr ? renderer.xr.getCamera() : camera).getWorldQuaternion(viewRotation);
     const roomTime =
       game.time + (room.active ? Math.min(220, now - syncTime) : 0);
     for (const [i, e] of group.entries()) {
@@ -381,9 +487,11 @@ export async function night(scene, camera, rig, controllers, renderer) {
           audio.play(m.hp ? "hit" : "fall", m, 0.31);
         }
         if (!m.hp) {
-          e.expire = t + 1500;
+          e.expire = t + 2450;
+          e.impactAt = t + 715;
         } else if (!e.hp) {
           node.visible = true;
+          node.position.set(m.x, 0, m.z);
           e.expire = 0;
         }
         e.hp = m.hp;
@@ -392,15 +500,22 @@ export async function night(scene, camera, rig, controllers, renderer) {
         node.visible = false;
         continue;
       }
-      e.marker.visible = !!m.hp;
+      if (e.impactAt && t >= e.impactAt) {
+        if (!m.hp && Math.hypot(m.x - eye.x, m.z - eye.z) < 17)
+          audio.play("land", m, 0.65, m.boss ? 0.58 : 0.78);
+        e.impactAt = 0;
+      }
+      e.gauge.visible = !!m.hp;
       e.marker.material.color.setHex(
         e.flash > performance.now()
           ? 0xffffff
-          : m.hunter
-            ? 0xe479ff
-            : m.hp === 1
-              ? 0xffa136
-              : 0xff2646,
+          : m.boss
+            ? 0xff822a
+            : m.hunter
+              ? 0xe479ff
+              : m.hp === 1
+                ? 0xffa136
+                : 0xff2646,
       );
       const a = 1 - Math.exp(-dt * 10);
       if (m.leap) node.position.set(pose.x, pose.y, pose.z);
@@ -410,7 +525,7 @@ export async function night(scene, camera, rig, controllers, renderer) {
         node.position.y = m.hp ? 0 : Math.max(0, node.position.y - dt * 6);
       }
       e.disk.position.y = 0.045 - node.position.y;
-      e.marker.position.y = m.hunter ? 2.36 : 2.04;
+
       const delta = m.yaw - node.rotation.y;
       node.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * a;
       const near = Math.hypot(m.x - eye.x, m.z - eye.z);
@@ -420,11 +535,13 @@ export async function night(scene, camera, rig, controllers, renderer) {
           party.some(
             (p) => Math.hypot(m.x - p.pose[0], m.z - p.pose[2]) < 1.4,
           ));
-      const visible = near < 31 && (near < 6 || clearPath(eye, m));
+      const visible = near < 39 && clearPath(eye, m);
       node.visible = visible;
       if (visible && !e.rig) {
         const f = i % 2;
-        e.rig = m.hunter ? hunter(models[2]) : walker(models[f].scene, !!f, i);
+        e.rig = m.hunter
+          ? hunter(models[2], m.boss)
+          : walker(models[f].scene, !!f, i);
         node.add(e.rig.body);
       }
       if (visible)
@@ -432,13 +549,18 @@ export async function night(scene, camera, rig, controllers, renderer) {
           dt,
           fighting,
           e.expire
-            ? T.MathUtils.smoothstep(t, e.expire - 1500, e.expire - 720)
+            ? T.MathUtils.smoothstep(t, e.expire - 2450, e.expire - 1450)
             : 0,
           pose.crouch || 0,
           (pose.y || 0) / 1.45,
+          game.started,
+          m.boss && m.hp <= m.maxHp / 2,
         );
-      e.marker.scale.set(m.hp === 1 ? 1.2 : 2.4, 0.42, 0.42);
-      e.marker.quaternion.copy(camera.quaternion);
+      const fraction = m.hp / m.maxHp;
+      e.marker.scale.set(3.28 * fraction, 0.43, 0.35);
+      e.marker.position.x = -0.394 * (1 - fraction);
+      // Cancel the enemy's changing yaw when facing the camera.
+      e.gauge.quaternion.copy(node.quaternion).invert().multiply(viewRotation);
     }
     if (encounter.tick(t, eye, game.enemies, invincible, roomTime)) {
       hearts--;
@@ -453,22 +575,38 @@ export async function night(scene, camera, rig, controllers, renderer) {
       }
     }
     const remaining = count();
-    const line = !remaining
-      ? "CASTLE CLEAR · FIRE TO REPLAY"
-      : t < noticeUntil
-        ? notice
-        : zone(eye.x, eye.z) +
-          " · " +
-          remaining +
-          "/" +
-          group.length +
-          " undead · " +
-          found +
-          "/" +
-          chambers.length +
-          " seals";
+    const boss = game.enemies.find((e) => e.boss);
+    const countdown = Math.max(1, Math.ceil((game.nextWave - roomTime) / 1000));
+    const line = game.nextWave
+      ? "WAVE " + (game.wave + 1) + " IN " + countdown + "s"
+      : !remaining
+        ? "CASTLE CLEAR · FIRE TO REPLAY"
+        : t < noticeUntil
+          ? notice
+          : zone(eye.x, eye.z) +
+            " · " +
+            remaining +
+            " undead · " +
+            found +
+            "/" +
+            chambers.length +
+            " seals";
     const health = document.querySelector("#hp");
-    const key = line + hearts + room.mic + ":" + pack.rounds + ":" + pack.until;
+    const key =
+      line +
+      ":" +
+      game.wave +
+      ":" +
+      game.points +
+      ":" +
+      boss.hp +
+      ":" +
+      hearts +
+      room.mic +
+      ":" +
+      pack.rounds +
+      ":" +
+      pack.until;
     if (pack.until) ammo.style.setProperty("--charge", progress * 100 + "%");
     if (key !== lastText) {
       lastText = key;
@@ -491,12 +629,30 @@ export async function night(scene, camera, rig, controllers, renderer) {
       health.value = hearts;
       health.setAttribute("aria-label", "Health " + hearts + " of 3");
       hud.textContent = line;
+      waveHud.textContent = "WAVE " + game.wave + " / " + lastWave;
+      points.textContent = game.points + " PTS  ·  " + game.headshots + " HS";
+      bossHud.hidden = !boss.hp;
+      bossLife.max = boss.maxHp;
+      bossLife.value = boss.hp;
+      document.querySelector("#bossName").textContent =
+        boss.hp > boss.maxHp / 2 ? "THE ASH KING" : "THE ASH KING  ·  ENRAGED";
       pen.fillStyle = "#101625";
       pen.fillRect(0, 0, 512, 96);
       pen.fillStyle = "#ffddac";
       pen.font = "bold 31px system-ui";
       pen.textAlign = "center";
-      pen.fillText(line + (room.mic ? " · " + room.mic : ""), 256, 40, 485);
+      pen.fillText(
+        "W" +
+          game.wave +
+          " · " +
+          game.points +
+          " pts · " +
+          line +
+          (room.mic ? " · " + room.mic : ""),
+        256,
+        40,
+        485,
+      );
       pen.fillStyle = "#433441";
       pen.fillRect(14, 61, 146, 19);
       pen.fillStyle = hearts === 1 ? "#ff5248" : "#66dbb5";

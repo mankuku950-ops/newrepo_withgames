@@ -251,3 +251,53 @@ export function encounters(play, clearPath) {
     },
   };
 }
+
+// Use distance travelled, including tracked VR movement. Teleports and
+// airborne frames can't trigger a burst of footfalls.
+export function movementSounds(play) {
+  let x,
+    z,
+    travel = 0,
+    air = false,
+    left = false,
+    stage = 0;
+  return (eye, motion, progress) => {
+    const d = Math.hypot(x - eye.x, z - eye.z);
+    x = eye.x;
+    z = eye.z;
+    if (air && !motion.height && motion.landing > 0.5) {
+      play("land", null, 0.53);
+      travel = 0;
+    }
+    air = motion.height > 0;
+    if (!air && d > 0 && d < 0.85) {
+      travel += d;
+      const stride = motion.sprint ? 0.93 : 0.79;
+      if (travel >= stride) {
+        travel -= stride;
+        left = !left;
+        play(
+          left ? "stepLeft" : "stepRight",
+          null,
+          motion.sprint ? 0.61 : 0.46,
+          motion.sprint ? 1.1 : 1,
+        );
+      }
+    }
+    if (progress === null) stage = 0;
+    else {
+      if (!stage) {
+        play("draw", null, 0.54);
+        stage = 1;
+      }
+      if (progress >= 0.38 && stage === 1) {
+        play("reload", null, 0.48);
+        stage = 2;
+      }
+      if (progress >= 0.74 && stage === 2) {
+        play("lock", null, 0.65);
+        stage = 3;
+      }
+    }
+  };
+}

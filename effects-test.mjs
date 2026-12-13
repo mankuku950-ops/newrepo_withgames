@@ -93,5 +93,38 @@ for (const fps of [30, 60, 72, 90, 120]) {
   assert(!loadout.shoot(4200));
 }
 console.log(
-  "Passed twelve audio clips, warning, dodge, attack, immunity, crowd, walls, shared model and automatic fire at 30–120 Hz",
+  "Passed all audio clips, warning, dodge, attack, immunity, crowd, walls, shared model and automatic fire at 30–120 Hz",
+);
+
+import { movementSounds } from "./dist/client/effects.js";
+const actions = [];
+const foley = movementSounds((name) => actions.push(name));
+for (const x of [0, 0.4, 0.8, 1.2, 1.6, 17])
+  foley({ x, z: 0 }, { height: 0 }, null);
+foley({ x: 17.7, z: 0 }, { height: 1 }, null);
+foley({ x: 17.9, z: 0 }, { height: 0, landing: 1 }, null);
+for (const progress of [0, 0.2, 0.41, 0.53, 0.78, 0.9, null]) {
+  foley({ x: 17.9, z: 0 }, { height: 0 }, progress);
+}
+assert.deepEqual(actions, [
+  "stepLeft",
+  "stepRight",
+  "land",
+  "draw",
+  "reload",
+  "lock",
+]);
+for (let i = 0; i < 3; i++) {
+  const model = pulse(i),
+    cell = model.getObjectByName("Rune cell"),
+    start = cell.position.clone();
+  animatePulse(model, 900, 0.016, 0.33);
+  assert(!cell.visible);
+  animatePulse(model, 900, 0.016, 0.43);
+  assert(cell.visible && cell.position.distanceTo(start) > 0.2);
+  animatePulse(model, 900, 0.016, 0);
+  assert(cell.position.equals(start));
+}
+console.log(
+  "Passed footfalls, landing, three reload cues and rune cell return",
 );

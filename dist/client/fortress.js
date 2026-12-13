@@ -1,3 +1,4 @@
+import { stoneRays } from "./rays.js";
 import { northWing } from "./wing.js";
 import { northWall, hallEnd } from "./chambers.js";
 import * as T from "./vendor/three.module.min.js";
@@ -12,9 +13,9 @@ export function fortress(
   let seed = 6493;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   scene.background = new T.Color(0x253147);
-  scene.fog = new T.FogExp2(0x1c2639, 0.021);
-  scene.add(new T.HemisphereLight(0xb4cdff, 0x705369, 1.18));
-  const moon = new T.DirectionalLight(0x91c3ff, 2.3);
+  scene.fog = new T.FogExp2(0x203351, 0.024);
+  scene.add(new T.HemisphereLight(0xb6caff, 0x8a5469, 1.05));
+  const moon = new T.DirectionalLight(0x8acbff, 2.58);
   moon.position.set(-18, 25, 9);
   scene.add(moon);
   const sky = new T.Mesh(
@@ -63,6 +64,8 @@ export function fortress(
     floor = masonry("mossy_cobblestone"),
     detail = new T.MeshLambertMaterial({ vertexColors: true }),
     lit = new T.MeshBasicMaterial({ vertexColors: true });
+  floor.roughness = 0.49;
+  floor.normalScale.setScalar(0.55);
   const slate = 0x3b4051,
     rock = 0xb0b3b9,
     edge = 0x777d89,
@@ -518,6 +521,37 @@ export function fortress(
       scene.add(lamp);
       lights.push(lamp);
     }
+    // Sparks drift up from the actual braziers in a single draw.
+    const sparks = new T.BufferGeometry();
+    const points = new Float32Array(glow.length * 12 * 3);
+    glow.forEach(([x, y, z], i) => {
+      for (let k = 0; k < 12; k++)
+        points.set(
+          [
+            x + rand() * 0.36 - 0.18,
+            y + rand() * 0.43,
+            z + rand() * 0.36 - 0.18,
+          ],
+          (i * 12 + k) * 3,
+        );
+    });
+    sparks.setAttribute("position", new T.BufferAttribute(points, 3));
+    const embers = new T.Points(
+      sparks,
+      new T.ShaderMaterial({
+        uniforms: fire.uniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        vertexShader: `uniform float time;varying float life;
+       void main(){float u=fract(time*.078+position.y*13.);life=(1.-u)*.9;
+        vec3 p=position+vec3(.34*u*sin(time+position.z*31.),u*2.1,.35*u*cos(time+position.x));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        gl_PointSize=clamp(18./gl_Position.w,1.,5.);}`,
+        fragmentShader: `varying float life;void main(){gl_FragColor=vec4(1.,.5,.12,life*(1.-smoothstep(.17,.5,length(gl_PointCoord-.5))));}`,
+      }),
+    );
+    scene.add(embers);
     const gltf = new GLTFLoader();
     function asset(name, add) {
       gltf.load(
@@ -554,7 +588,9 @@ export function fortress(
       }
     });
   }
-  return (t, eye, seals) => {
+  const traceStone = load ? stoneRays(floor, moon, glow) : null;
+  return (t, eye, seals, group = []) => {
+    traceStone?.(t, eye, group);
     fire.uniforms.time.value = t * 0.006;
     updateWing(t, eye, seals);
     sky.position.copy(eye);
@@ -570,7 +606,7 @@ export function fortress(
         );
       lights.forEach((l, i) => {
         l.position.fromArray(close[i]);
-        l.intensity = 15 + Math.sin(t * 0.012 + i) * 2.4;
+        l.intensity = 19 + Math.sin(t * 0.012 + i) * 2.4;
       });
       aura.forEach((s, i) =>
         s.scale.setScalar(2.9 + 0.21 * Math.sin(t * 0.014 + i)),

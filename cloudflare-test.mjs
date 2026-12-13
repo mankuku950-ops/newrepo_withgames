@@ -47,7 +47,7 @@ try {
   for (let i = 0; i < 100 && !(a.connected && b.connected); i++)
     await sleep(50);
   assert(a.connected && b.connected, "Both clients should upgrade");
-  const action = { id: 0, round: start.state.round };
+  const action = { id: 0, round: start.state.round, weapon: 1 };
   const hit = { ...red, seq: 2, action };
   assert.equal((await (await a.send(hit)).json()).state.enemies[0].hp, 1);
   assert.equal(

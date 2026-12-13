@@ -45,10 +45,12 @@ export async function validate(body) {
       action === null ||
       (castle &&
         (action === "restart" ||
+          action === "alert" ||
           (action &&
             Number.isSafeInteger(action.round) &&
             (action.weapon === undefined ||
               [0, 1, 2].includes(action.weapon)) &&
+            (action.head === undefined || typeof action.head === "boolean") &&
             Number.isInteger(action.id) &&
             action.id >= 0 &&
             action.id < spawns.length))) ||

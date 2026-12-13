@@ -98,7 +98,7 @@ function buildWing(plan) {
 const chambers = buildWing(chamberPlan);
 // An old open tab must never join a different map with mismatched enemy IDs.
 const mapVersion =
-  "hunt-2-" +
+  "waves-1-" +
   Array.from(JSON.stringify(chamberPlan))
     .reduce(
       (hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0,
@@ -162,8 +162,8 @@ const spawns = [
 // The server chooses a fixed landing spot. Sparse updates still follow the
 // same arc because positions are evaluated against the room clock.
 const hunters = new Set([1, 7, 14, 21, 26, 30]);
-const windup = 620,
-  flight = 690;
+const windup = 340,
+  flight = 470;
 function leapPose(leap, now) {
   const u = Math.max(0, Math.min(1, (now - leap.start - windup) / flight));
   return {
@@ -183,12 +183,12 @@ function pounce(m, target, d, now) {
     m.z = z;
     if (now >= m.leap.start + windup + flight) {
       m.landed = now;
-      m.readyAt = now + 3100;
+      m.readyAt = now + (enraged(m) ? 790 : 1450);
       m.leap = null;
     }
     return true;
   }
-  if (!target || d < 2.6 || d > 8 || now < m.readyAt) return false;
+  if (!target || d < 2.6 || d > 11 || now < m.readyAt) return false;
   // Sweep the entire path at body width, including the destination.
   const n = Math.ceil(d * 8);
   for (let i = 1; i <= n; i++) {
@@ -205,19 +205,35 @@ function pounce(m, target, d, now) {
   m.leap = { start: now, x: m.x, z: m.z, tx: target.x, tz: target.z };
   return true;
 }
+const lastWave = 3,
+  breather = 4500;
+const enraged = (m) => m.boss && m.hp <= m.maxHp / 2;
 function fresh(now) {
   return {
     round: now,
     mapVersion,
     seals: chambers.map(() => false),
     time: now,
-    enemies: spawns.map(([x, z], i) => ({
-      x,
-      z,
-      hp: 2,
-      yaw: 0,
-      ...(hunters.has(i) ? { hunter: true, y: 0, readyAt: 0 } : {}),
-    })),
+    wave: 1,
+    nextWave: 0,
+    points: 0,
+    headshots: 0,
+    started: false,
+    enemies: spawns.map(([x, z], i) => {
+      const wave = i < 6 ? 1 : i < 16 ? 2 : 3;
+      const boss = i === 30,
+        maxHp = boss ? 36 : hunters.has(i) ? 4 : 3;
+      return {
+        x,
+        z,
+        wave,
+        maxHp,
+        hp: wave === 1 ? maxHp : 0,
+        yaw: 0,
+        ...(hunters.has(i) ? { hunter: true, y: 0, readyAt: 0 } : {}),
+        ...(boss ? { boss: true } : {}),
+      };
+    }),
     shots: [],
   };
 }
@@ -273,6 +289,117 @@ function clearPath(a, b) {
       return false;
   return true;
 }
+
+// The castle is static. Share a walkable graph between all rooms and rebuild
+// only its directions when someone crosses a metre boundary.
+function lane(a, b, r = 0.47) {
+  const n = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) * 8);
+  for (let i = 1; i <= n; i++)
+    if (solid(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n, r))
+      return false;
+  return true;
+}
+let grid, previousTargets, queue;
+function field(players) {
+  const key = (x, z) => (z - northWall) * 64 + x + 30;
+  if (!grid) {
+    grid = new Map();
+    for (let z = northWall + 1; z <= 8; z++)
+      for (let x = -24; x <= 24; x++) {
+        if (!solid(x, z, 0.51)) grid.set(key(x, z), { x, z, links: [] });
+      }
+    for (const v of grid.values())
+      for (const k of [1, 64, 63, 65]) {
+        const b = grid.get(key(v.x, v.z) + k);
+        if (
+          b &&
+          grid.has(key(v.x, b.z)) &&
+          grid.has(key(b.x, v.z)) &&
+          lane(v, b, 0.5)
+        ) {
+          v.links.push(b);
+          b.links.push(v);
+        }
+      }
+    queue = [];
+  }
+  function closest(p) {
+    const x = Math.round(p.x),
+      z = Math.round(p.z);
+    let best,
+      dist = Infinity;
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const v = grid.get(key(x + i, z + j));
+        const d = v ? (v.x - p.x) ** 2 + (v.z - p.z) ** 2 : Infinity;
+        if (d < dist && lane(p, v)) {
+          dist = d;
+          best = v;
+        }
+      }
+    return best;
+  }
+  const goals = players.map(closest).filter(Boolean);
+  const signature = goals.map((g) => key(g.x, g.z)).join(",");
+  if (signature !== previousTargets) {
+    previousTargets = signature;
+    for (const v of queue) v.next = null;
+    queue.length = 0;
+    for (const g of goals) {
+      g.next = g;
+      g.cost = 0;
+      queue.push(g);
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const cell = queue[i];
+      for (const v of cell.links)
+        if (!v.next) {
+          v.next = cell;
+          v.cost = cell.cost + 1;
+          queue.push(v);
+        }
+    }
+  }
+  return (m) => {
+    let v = closest(m);
+    // Choose a visible neighbour that makes progress, even at a tight corner.
+    if (v)
+      for (const other of v.links) {
+        if (other.next && other.cost < v.cost && lane(m, other)) v = other;
+      }
+    for (let i = 0; i < 6 && v?.next && v.next !== v && lane(m, v.next); i++)
+      v = v.next;
+    return v;
+  };
+}
+function deployWave(game, players) {
+  game.wave++;
+  game.nextWave = 0;
+  // Spread the wave around the party, including players who stayed on the bridge.
+  const active = [];
+  for (const [id, m] of game.enemies.entries()) {
+    if (m.wave !== game.wave) continue;
+    const p = players[id % players.length];
+    for (let n = 0; n < 160; n++) {
+      const angle = (id + n) * 2.399963,
+        r = 10 + (n % 12);
+      const x = p.x + Math.sin(angle) * r,
+        z = p.z + Math.cos(angle) * r;
+      if (
+        solid(x, z, 0.75) ||
+        players.some((q) => Math.hypot(x - q.x, z - q.z) < 8) ||
+        active.some((q) => Math.hypot(x - q.x, z - q.z) < 1.9)
+      )
+        continue;
+      m.x = x;
+      m.z = z;
+      break;
+    }
+    m.hp = m.maxHp;
+    m.yaw = Math.atan2(p.x - m.x, p.z - m.z);
+    active.push(m);
+  }
+}
 function advance(game, players, now) {
   const dt = Math.min(0.65, Math.max(0, (now - game.time) / 1000));
   game.time = now;
@@ -283,51 +410,60 @@ function advance(game, players, now) {
     );
     if (i >= 0) game.seals[i] = true;
   }
-  // Only simulate enemies near a player. Include the whole party in split rooms.
-  const active = game.enemies.filter(
-    (m) =>
-      m.hp &&
-      players.some((p) => Math.abs(p.z - m.z) < 35 && Math.abs(p.x - m.x) < 35),
-  );
-  const awake = new Set(active);
-  game.enemies.forEach((m, i) => {
-    if (!awake.has(m) && !(m.hp && m.leap)) return;
-    let d = 16,
-      target;
+
+  if (!players.length) return;
+  if (!game.started) {
+    // Give players time to join and choose controls at the spawn point.
+    if (!players.some((p) => p.z < 1.5)) return;
+    game.started = true;
+  }
+  if (game.nextWave && now >= game.nextWave) deployWave(game, players);
+  const active = game.enemies.filter((m) => m.hp);
+  let route;
+  for (const m of active) {
+    let target,
+      d = Infinity;
     for (const p of players) {
       const len = Math.hypot(p.x - m.x, p.z - m.z);
-      if (len < d && p.z < -8 && clearPath(m, p)) {
-        target = p;
+      if (len < d && (lane(m, p) || (len < 1.5 && clearPath(m, p)))) {
         d = len;
+        target = p;
       }
     }
-    if (m.hunter && pounce(m, target, d, now)) return;
-    if (!target) {
-      const [x, z] = spawns[i];
-      target = {
-        x: x + 1.85 * Math.sin(i + now * 0.00055),
-        z: z + 1.25 * Math.cos(i + now * 0.00055),
-      };
-      d = Math.hypot(m.x - target.x, m.z - target.z);
-      if (d < 0.1) return;
+    if (m.hunter && pounce(m, target, d, now)) continue;
+    const direct = !!target;
+    if (!direct) {
+      route ??= field(players);
+      target = route(m);
+      if (!target) continue;
+      d = Math.hypot(target.x - m.x, target.z - m.z);
     }
     m.yaw = Math.atan2(target.x - m.x, target.z - m.z);
-    let speed = dt * (players.includes(target) ? 1.05 + (i % 4) * 0.085 : 0.61);
-    if (players.includes(target) && d < 0.85) speed = 0;
+    const pace = m.hunter ? (enraged(m) ? 7.5 : 5.9) : 2.35 + 0.2 * game.wave;
+    const speed = Math.min(
+      dt * pace,
+      Math.max(0, d - (direct ? (m.boss ? 1.1 : 0.82) : 0)),
+    );
     let dx = speed * Math.sin(m.yaw),
       dz = speed * Math.cos(m.yaw);
-    for (const b of active) {
-      if (m === b || !b.hp || b.leap) continue;
-      const dist = Math.hypot(b.x - m.x, b.z - m.z);
-      if (dist < 1.02 && dist > 0.0001) {
-        dx += ((m.x - b.x) * dt * (1.02 - dist)) / dist;
-        dz += ((m.z - b.z) * dt * (1.02 - dist)) / dist;
+    for (const other of active) {
+      if (m === other || other.leap) continue;
+      const gap = Math.hypot(m.x - other.x, m.z - other.z);
+      if (gap < 1.04 && gap > 0.001) {
+        const force = (Math.min(dt * 3, 0.45) * (1.04 - gap)) / gap;
+        dx += (m.x - other.x) * force;
+        dz += (m.z - other.z) * force;
       }
     }
-    if (!solid(m.x + dx, m.z, 0.47)) m.x += dx;
-    if (!solid(m.x, m.z + dz, 0.47)) m.z += dz;
-  });
+    // Substep sparse room updates so a charging Hunter cannot skip a wall.
+    const steps = Math.ceil(Math.hypot(dx, dz) * 6);
+    for (let k = 0; k < steps; k++) {
+      if (!solid(m.x + dx / steps, m.z, 0.47)) m.x += dx / steps;
+      if (!solid(m.x, m.z + dz / steps, 0.47)) m.z += dz / steps;
+    }
+  }
 }
+const damage = (hit) => (hit.weapon === 1 ? 2 : 1) * (hit.head ? 3 : 1);
 function strike(game, hit, player, now) {
   const enemy = game.enemies[hit.id];
   if (
@@ -337,7 +473,20 @@ function strike(game, hit, player, now) {
     !clearPath(player, enemy)
   )
     return false;
-  enemy.hp = Math.max(0, enemy.hp - (hit.weapon === 1 ? 2 : 1));
+  game.started = true;
+  enemy.hp = Math.max(0, enemy.hp - damage(hit));
+  const earned = (hit.head ? 50 : 0) + (enemy.hp ? 0 : enemy.boss ? 1000 : 100);
+  if (hit.head) game.headshots++;
+  game.points += earned;
+  if (earned)
+    game.award = {
+      slot: player.slot ?? 0,
+      earned,
+      head: !!hit.head,
+      boss: !!enemy.boss && !enemy.hp,
+    };
+  if (!enemy.hp && game.wave < lastWave && game.enemies.every((m) => !m.hp))
+    game.nextWave = now + breather;
   if (!enemy.hp && enemy.hunter) {
     enemy.leap = null;
     enemy.y = 0;
@@ -392,10 +541,12 @@ async function validate(body) {
       action === null ||
       (castle &&
         (action === "restart" ||
+          action === "alert" ||
           (action &&
             Number.isSafeInteger(action.round) &&
             (action.weapon === undefined ||
               [0, 1, 2].includes(action.weapon)) &&
+            (action.head === undefined || typeof action.head === "boolean") &&
             Number.isInteger(action.id) &&
             action.id >= 0 &&
             action.id < spawns.length))) ||
@@ -605,8 +756,10 @@ export default {
         advance(game, party, tick);
         if (event) {
           if (action === "restart") {
-            if (game.enemies.every((m) => !m.hp)) game = fresh(tick + 1);
-          } else strike(game, action, mine, tick);
+            if (!game.nextWave && game.enemies.every((m) => !m.hp))
+              game = fresh(tick + 1);
+          } else if (action === "alert") game.started = true;
+          else strike(game, action, mine, tick);
           game.last ??= {};
           game.last[key] = seq;
           if (Object.keys(game.last).length > 24)

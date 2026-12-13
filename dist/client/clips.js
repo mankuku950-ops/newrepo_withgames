@@ -12,6 +12,15 @@ export const durations = {
   shriek: 0.85,
   chime: 0.45,
   reload: 0.36,
+  draw: 0.23,
+  lock: 0.28,
+  stepLeft: 0.27,
+  stepRight: 0.29,
+  land: 0.41,
+  skull: 0.47,
+  horn: 1.8,
+  victory: 2.2,
+  boss: 1.58,
 };
 export const clips = {};
 let offset = 0;

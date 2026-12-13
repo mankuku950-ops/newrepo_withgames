@@ -216,10 +216,104 @@ export function pulse(id = 0) {
       );
     }
   }
+  // Cloisonné side panels, brass fasteners and a socket for the rune cell.
+  const width = id === 0 ? 0.084 : id === 1 ? 0.05 : 0.059;
+  const depth = id === 1 ? 0.13 : id === 2 ? 0.32 : 0.205;
+  for (const side of [-1, 1]) {
+    const x = width * side;
+    box(shell, dark, x, 0.011, -depth / 2, 0.01, 0.048, depth);
+    for (const y of [-0.012, 0.034]) {
+      box(
+        shell,
+        gold,
+        x + side * 0.006,
+        y,
+        -depth / 2,
+        0.006,
+        0.004,
+        depth + 0.004,
+      );
+      box(
+        shell,
+        silver,
+        x + side * 0.008,
+        y + 0.002,
+        -depth / 2,
+        0.003,
+        0.0015,
+        depth,
+      );
+    }
+    for (let i = 0; i < 7; i++) {
+      const z = (-depth * (i + 0.5)) / 7;
+      box(
+        shell,
+        iron,
+        x + side * 0.006,
+        0.011,
+        z,
+        0.009,
+        0.034,
+        depth * 0.112,
+        -0.3,
+      );
+      box(
+        glow,
+        i === 0 ? 0xffe999 : color,
+        x + side * 0.012,
+        0.011,
+        z,
+        0.004,
+        0.019,
+        0.004,
+        -0.32,
+      );
+    }
+    for (const z of [-depth, -0.006]) {
+      add(
+        shell,
+        new T.CylinderGeometry(0.006, 0.006, 0.007, 6).rotateZ(1.571),
+        gold,
+        x + side * 0.009,
+        0.012,
+        z,
+      );
+    }
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = (i * Math.PI) / 7;
+    const r = id === 0 ? 0.075 : id === 1 ? 0.038 : 0.05;
+    add(
+      shell,
+      new T.BoxGeometry(0.003, i % 2 ? 0.006 : 0.011, 0.004).rotateZ(a),
+      i % 2 ? gold : silver,
+      -Math.sin(a) * r,
+      Math.cos(a) * r,
+      id === 1 ? 0.063 : 0.073,
+    );
+  }
+  const cell = [],
+    energy = [];
+  const dock = -width - 0.017;
+  box(shell, iron, dock, -0.02, -0.102, 0.043, 0.098, 0.075);
+  box(shell, gold, dock, -0.052, -0.102, 0.052, 0.012, 0.084);
+  box(cell, dark, 0, 0, 0, 0.042, 0.117, 0.061);
+  for (const y of [-0.052, 0.041])
+    box(cell, gold, 0, y, 0, 0.049, 0.009, 0.069);
+  add(
+    energy,
+    new T.OctahedronGeometry().scale(0.023, 0.044, 0.016),
+    color,
+    0,
+    0,
+    0.033,
+  );
+  for (let i = 0; i < 4; i++)
+    box(energy, color, -0.022, 0.03 - i * 0.02, 0, 0.006, 0.011, 0.041);
   const solid = new T.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.44,
-    metalness: 0.32,
+    roughness: 0.32,
+    metalness: 0.48,
     emissive: 0x090b10,
   });
   const light = new T.MeshBasicMaterial({ vertexColors: true });
@@ -243,12 +337,31 @@ export function pulse(id = 0) {
   spark.name = "spark";
   spark.position.z = tip - 0.07;
   spark.visible = false;
-  template.add(body, inset, rotor, spark);
+  const crystal = new T.Group();
+  crystal.name = "Rune cell";
+  crystal.userData.dock = dock;
+  crystal.position.set(dock, -0.085, -0.102);
+  crystal.add(
+    new T.Mesh(mergeGeometries(cell), solid),
+    new T.Mesh(mergeGeometries(energy), light),
+  );
+  template.add(body, inset, rotor, spark, crystal);
   if (models[id]) template.add(models[id]);
   return template.clone();
 }
 
-export function animatePulse(model, age, dt) {
+export function animatePulse(model, age, dt, reload = 0) {
+  const crystal = model.getObjectByName("Rune cell");
+  const removal = T.MathUtils.smoothstep(reload, 0.14, 0.34);
+  const insertion = T.MathUtils.smoothstep(reload, 0.39, 0.75);
+  const amount = removal * (1 - insertion);
+  crystal.position.set(
+    crystal.userData.dock - amount * 0.21,
+    -0.085 - amount * 0.245,
+    -0.102 + amount * 0.03,
+  );
+  crystal.rotation.z = -amount * 0.21;
+  crystal.visible = reload < 0.32 || reload > 0.37;
   const power = Math.max(0, 1 - age / 105);
   const spark = model.getObjectByName("spark");
   spark.visible = age < 48;

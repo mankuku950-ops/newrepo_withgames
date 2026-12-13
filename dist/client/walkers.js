@@ -67,28 +67,60 @@ export function walker(source, female, index) {
   let phase = index * 2.1;
   return {
     body,
-    animate(dt, attack, fall) {
-      phase += dt * (attack ? 7.4 : 4.5 + (index % 3) * 0.28);
-      const stride = Math.sin(phase),
-        lunge = attack ? Math.max(0, stride) : 0;
-      base.position.y = 0.025 * Math.abs(stride) - 0.015;
-      base.rotation.x = -1.53 * fall;
+    head,
+    animate(dt, attack, fall, crouch, air, chasing = true) {
+      // The knees give way first, then the torso rolls and settles on impact.
+      const collapse = T.MathUtils.smoothstep(fall, 0.12, 0.88);
+      const buckle = Math.sin(fall * Math.PI);
+      const side = index % 2 ? -1 : 1;
+      const alive = 1 - fall;
+      phase +=
+        dt * (attack ? 8.7 : chasing ? 8.1 + (index % 3) * 0.31 : 1.7) * alive;
+      const stride = Math.sin(phase) * alive * (chasing ? 1 : 0.08);
+      const lunge = attack ? Math.max(0, stride) : 0;
+      base.position.y =
+        0.044 * Math.abs(stride) -
+        0.015 -
+        0.21 * buckle +
+        0.21 * collapse +
+        0.085 * Math.sin(Math.PI * T.MathUtils.smoothstep(fall, 0.82, 1));
+      base.rotation.set(
+        -1.55 * collapse,
+        side * 0.31 * collapse,
+        side * 0.17 * buckle,
+      );
       chest.rotation.set(
-        0.19 + 0.07 * stride + lunge * 0.28,
-        0.11 * Math.cos(phase),
+        0.23 * alive + 0.07 * stride + lunge * 0.28 + 0.3 * buckle,
+        0.14 * Math.cos(phase) * alive + side * 0.18 * buckle,
         0.06 * stride,
       );
       head.rotation.set(
-        -0.16 + 0.09 * Math.sin(phase * 0.7),
-        0.15 * Math.cos(phase * 0.4),
+        -0.16 + 0.09 * Math.sin(phase * 0.7) - 0.24 * buckle,
+        0.15 * Math.cos(phase * 0.4) + 0.37 * side * fall,
         0.17 * Math.sin(phase * 0.31 + index),
       );
       for (const j of [3, 6]) {
         const s = j === 3 ? 1 : -1;
-        bones[j].rotation.x = s * stride * (attack ? 0.08 : 0.32);
-        bones[j + 1].rotation.x = 0.41 * Math.max(0, s * Math.cos(phase));
-        bones[j + 2].rotation.x =
-          (female ? -0.25 : -1.17) + s * 0.14 * stride - lunge * 0.36;
+        bones[j].rotation.set(
+          s * stride * (attack ? 0.08 : 0.53) - 0.72 * buckle - 0.15 * collapse,
+          0,
+          s * 0.17 * fall,
+        );
+        bones[j + 1].rotation.x =
+          0.57 *
+            Math.max(0, s * Math.cos(phase)) *
+            alive *
+            (chasing ? 1 : 0.06) +
+          1.24 * buckle +
+          0.18 * collapse;
+        bones[j + 2].rotation.set(
+          (female ? -0.55 : -1.17) * alive +
+            s * 0.24 * stride -
+            lunge * 0.36 -
+            0.13 * fall,
+          0,
+          -s * (0.56 * buckle + 0.41 * collapse),
+        );
       }
     },
   };

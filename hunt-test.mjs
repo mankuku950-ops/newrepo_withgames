@@ -114,7 +114,12 @@ const interrupted = fresh(10);
 advance(interrupted, [target], 100);
 advance(interrupted, [target], takeoff + 10);
 assert(
-  strike(interrupted, { round: 10, id: 1, weapon: 1 }, target, takeoff + 10),
+  strike(
+    interrupted,
+    { round: 10, id: 1, weapon: 1, head: true },
+    target,
+    takeoff + 10,
+  ),
 );
 assert.equal(interrupted.enemies[1].hp, 0);
 assert.equal(interrupted.enemies[1].leap, null);
@@ -132,4 +137,45 @@ for (let i = 0; i < 180; i++) spray.step(1 / 60);
 assert.equal(pool.count, 0);
 console.log(
   "Passed leap timing, dodge, immunity, late joins, blocked paths, midair defeat and spray cleanup",
+);
+
+// The same crowd must make the turn through both side-room doors at
+// different clock rates, without tunnelling or orbiting a doorway.
+for (const dt of [33, 100, 250]) {
+  for (const [x, z] of [
+    [19, -43],
+    [-23, -60],
+    [0, -130],
+    [0, 0],
+    [7, -60],
+    [0, -12],
+  ]) {
+    const state = fresh(1);
+    state.started = true;
+    state.wave = 2;
+    state.nextWave = 2;
+    state.enemies.forEach((m) => (m.hp = 0));
+    for (let t = dt; t < 26000; t += dt) {
+      advance(state, [{ x, z }], t);
+      for (const m of state.enemies) if (m.hp) assert(!solid(m.x, m.z, 0.46));
+    }
+    const living = state.enemies.filter((m) => m.hp);
+    assert.equal(living.length, 16);
+    assert.equal(living.filter((m) => m.boss).length, 1);
+    assert(living.every((m) => Math.hypot(x - m.x, z - m.z) < 4));
+  }
+}
+const hunt = fresh(1);
+const player = { x: 0, z: 0, slot: 3 };
+advance(hunt, [player], 101);
+assert(hunt.enemies[0].z > -20);
+assert(Math.hypot(hunt.enemies[1].x - 4, hunt.enemies[1].z + 21) > 0.55);
+assert(!strike(hunt, { id: 30, round: 1, head: true }, player, 110));
+const first = hunt.enemies[0];
+assert(strike(hunt, { id: 0, round: 1, head: true }, first, 111));
+assert.equal(hunt.points, 150);
+assert(!strike(hunt, { id: 0, round: 1, head: true }, first, 112));
+assert.equal(hunt.points, 150);
+console.log(
+  "Passed full horde navigation, Hunter rush, dormant enemies and headshot scoring",
 );

@@ -143,8 +143,10 @@ export default {
         advance(game, party, tick);
         if (event) {
           if (action === "restart") {
-            if (game.enemies.every((m) => !m.hp)) game = fresh(tick + 1);
-          } else strike(game, action, mine, tick);
+            if (!game.nextWave && game.enemies.every((m) => !m.hp))
+              game = fresh(tick + 1);
+          } else if (action === "alert") game.started = true;
+          else strike(game, action, mine, tick);
           game.last ??= {};
           game.last[key] = seq;
           if (Object.keys(game.last).length > 24)

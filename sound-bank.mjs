@@ -199,6 +199,74 @@ render(
     n * 0.6 * exp(-Math.abs(t - 0.22) * 69) +
     0.28 * sin(tau * 944 * t) * exp(-Math.abs(t - 0.24) * 33),
 );
+// Heel, gritty sole and toe on dressed stone. Vary material resonance by foot.
+for (const [name, freq, weight] of [
+  ["stepLeft", 148, 0.55],
+  ["stepRight", 132, 0.59],
+  ["land", 88, 0.82],
+]) {
+  const leather = resonator(freq, 98),
+    grit = resonator(1350, 550);
+  render(
+    name,
+    (t, u, n) => {
+      const heel = fades(t, 0.002, 0.036);
+      const toe = t > 0.067 ? fades(t - 0.067, 0.003, 0.041) : 0;
+      return (
+        (sweep(t, freq * 1.5, freq * 0.5, 0.016) + leather(n) * 3) *
+          (heel + toe * 0.65) +
+        (0.3 * n + 0.68 * grit(n)) * (heel * 0.8 + toe)
+      );
+    },
+    weight,
+  );
+}
+render(
+  "draw",
+  (t, u, n) =>
+    0.4 * n * fades(t, 0.018, 0.064) +
+    sweep(t, 610, 138, 0.056) * fades(t, 0.002, 0.052),
+);
+render(
+  "lock",
+  (t, u, n) =>
+    (n + sweep(t, 410, 170, 0.012)) * Math.exp(-t * 52) +
+    (0.45 * n + sin(t * 6200) + sin(t * 4100)) *
+      0.49 *
+      Math.exp(-Math.abs(t - 0.069) * 51),
+);
+render(
+  "skull",
+  (t, u, n) =>
+    n * exp(-t * 63) +
+    (0.58 * sin(t * 8211) + 0.32 * sin(t * 12316)) * fades(t, 0.003, 0.096),
+);
+for (const [name, notes] of [
+  ["horn", [110, 165, 138.59]],
+  ["victory", [220, 329.63, 440, 554.37, 659.26]],
+]) {
+  render(name, (t, u, n) =>
+    notes.reduce((v, h, i) => {
+      const d = t - i * 0.21;
+      return d < 0
+        ? v
+        : v +
+            fades(d, 0.04, 0.51) *
+              (sin(tau * h * d) +
+                0.27 * sin(tau * h * 2.01 * d) +
+                0.22 * sin(tau * h * 3 * d));
+    }, 0),
+  );
+}
+voice(
+  "boss",
+  66,
+  oh,
+  ah,
+  1.2,
+  (u) => 1.42 - 0.59 * u + 0.13 * sin(17 * u),
+  (u) => sin(Math.PI * u) ** 0.52,
+);
 const wav = Buffer.alloc(44 + out.byteLength);
 wav.write("RIFF");
 wav.writeUInt32LE(wav.length - 8, 4);
