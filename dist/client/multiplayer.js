@@ -1,3 +1,4 @@
+import { mapVersion, landing } from "./chambers.js";
 import { roomTransport } from "./transport.js";
 import { voiceChat } from "./voice.js";
 import * as T from "./vendor/three.module.min.js";
@@ -110,11 +111,13 @@ export function multiplayer({
     if (s !== session || s.busy) return;
     s.busy = true;
     const action = s.queue[0] ?? null;
-    const current = pose(),
+    const current =
+        castle && !s.joined ? [0, 1.6, 4, ...Array(9).fill(0)] : pose(),
       sig = current.join(",");
     let delay = 300;
     try {
       const response = await s.transport.send({
+        mapVersion: castle ? mapVersion : undefined,
         token: s.token,
         room: s.room,
         name: s.name,
@@ -132,12 +135,18 @@ export function multiplayer({
       if (!response.ok) throw Error("Server unavailable");
       const { state, players } = await response.json();
       if (s !== session) return;
+      if (castle && state.mapVersion !== mapVersion) {
+        leave("Castle updated. Reload the page and rejoin.");
+        return;
+      }
       const me = players.find((x) => x.me);
-      if (!s.joined || slot !== me.slot) {
+      const replay = castle && s.round !== undefined && s.round !== state.round;
+      if (!s.joined || slot !== me.slot || replay) {
         slot = me.slot;
-        spawn(slot);
+        spawn(slot, castle ? landing(state.seals, slot) : undefined);
         s.joined = true;
       }
+      if (castle) s.round = state.round;
       s.seq++;
       s.failures = 0;
       if (action !== null) s.queue.shift();
@@ -260,8 +269,8 @@ export function multiplayer({
     get active() {
       return !!session;
     },
-    respawn() {
-      spawn(slot);
+    respawn(point) {
+      spawn(slot, point);
     },
     get slot() {
       return slot;

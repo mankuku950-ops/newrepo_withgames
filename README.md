@@ -1,4 +1,4 @@
-# Quest Lab 0.8 · Blackthorn
+# Quest Lab 0.9 · Blackthorn
 
 A six-player browser game for Meta Quest 3S, desktop and mobile. Cloudflare opens the castle by default. Use `/?winter` for the watchtower and `/?garden` for the original garden.
 
@@ -24,6 +24,29 @@ Only `dist/client` is public. The Worker runs `/api/room` and creates one Durabl
 
 Designed for small groups on [Workers Free](https://developers.cloudflare.com/durable-objects/platform/pricing/). Check usage in your Cloudflare dashboard. Requests and active room time count toward limits. Heavy usage, especially HTTP fallback, can exhaust the daily allowance. Never commit login credentials.
 
+## Add another room
+
+Open [chambers.js](dist/client/chambers.js) and add an object just before the closing bracket of `chamberPlan`. This example adds a 20 m gallery with two guards.
+
+```js
+{
+  name: "Sun Gallery",
+  theme: "stars",
+  color: 0xffc95e,
+  depth: 20,
+  width: 22,
+  guards: [[-3, 7], [4, 14]],
+},
+```
+
+Choose a unique name, a theme (`forge`, `well`, or `stars`), a hex color, a depth of 18–40 m and a width of 18–36 m. Each guard position is a pair of distances in metres. The first is left (negative) or right (positive) of the centre line. The second is the distance into the room. Keep the centre lane at the entrance clear for the glowing checkpoint.
+
+Run `npm run check`, then `npm run dev`. Walk through the far arch in the Great Hall. In a second terminal, run `npm run test:cloudflare` before publishing. After a map change, reload all open player tabs. The new map version prevents old enemy IDs from being applied to a different room layout.
+
+The plan drives walls, floor, collision, checkpoint positions, area names, multiplayer bounds and enemy placement. [wing.js](dist/client/wing.js) draws the themes. [siege.js](dist/client/siege.js) runs the same rules in solo and multiplayer. [expansion-test.mjs](expansion-test.mjs) verifies the walkable aisle, floor, checkpoints and landing positions for all six players.
+
+The engine skips distant enemy simulation, hides distant chambers and builds each animated skeleton when it first becomes visible. The full map geometry is still built at startup and each snapshot includes all enemies. Check actual headset frame time and network usage before adding many more rooms. The six-player cap remains in place.
+
 ## Tests and editing
 
 - `npm run check` runs the local suite and a Wrangler dry run without publishing.
@@ -36,7 +59,9 @@ Designed for small groups on [Workers Free](https://developers.cloudflare.com/du
 
 In Quest Browser, open Multiplayer, choose a nickname, create a room and share Copy invite. Friends can also open Blackthorn and enter the same room code. Confirm names, then enter VR. You can play solo by skipping the room. Everyone gets a pulse gun, including late arrivals. No friendly fire. The room holds up to six.
 
-Cross the bridge, clear the courtyard and enter the vaulted hall. The two left exits lead to the Archives and Crypt. The two right exits lead to the Chapel and Vault. Each pair connects through its own passage. Walk toward the red markers. Two hits defeat a zombie. The team shares enemy positions, damage and remaining count. Your own three hearts reset at the bridge after three bites. Hold up the right controller to read the counter. After the team clears all 20, fire again for a new round.
+Cross the bridge, clear the courtyard and enter the vaulted hall. The two left exits lead to the Archives and Crypt. The two right exits lead to the Chapel and Vault. Each pair connects through its own passage. Walk toward the red markers. Two hits defeat a zombie. The team shares enemy positions, damage and remaining count. Follow the central carpet through the far arch to the Ember Forge, Moonwell and Star Chamber. Pass through each floating crystal to light a team checkpoint. The crystal rises and turns gold. The counter shows the current area, enemies remaining and seals collected. Hold up the right controller to read it in VR.
+
+After three bites you respawn at the team's furthest checkpoint or at the bridge if no crystal is active. Late arrivals use that checkpoint too. Seals last for the current round. After the team clears all 32 enemies, fire again for a new round.
 
 - Quest 3S · Left stick moves, hold left grip to run, right stick turns 30°, trigger fires, B waves. Check your health bar on the right controller. X mutes after joining voice. Use the system menu to exit VR.
 - Desktop · WASD moves, Shift runs. Select Mouse look to lock the crosshair, then move the mouse and hold the left button to fire. Escape releases the cursor. In unlocked mode drag to look, click a target or use Space for the crosshair. V hides or opens the menu. H waves.
@@ -54,7 +79,7 @@ WebRTC sends audio directly between participants. The game server temporarily ho
 
 Client hit detection and room validation are designed for friendly co-op. The castle has no competitive anti-cheat.
 
-The fortress layout and pulse gun are original. Explore the bridge, courtyard, hall and four side rooms with connecting passages. Upper towers are scenery. The two CC0 zombie meshes use custom procedural skeletons and motion. The castle uses its own night lighting and audio. The winter weather controls belong to the winter scene.
+The fortress layout and pulse gun are original. Explore the bridge, courtyard, hall, four side rooms and the 72 m north wing. Upper towers are scenery. The two CC0 zombie meshes use custom procedural skeletons and motion. The castle uses its own night lighting and audio. The winter weather controls belong to the winter scene.
 
 ### Castle credits
 - [Poly Haven Gothic Statue](https://polyhaven.com/a/gothic_statue) and [Large Castle Door](https://polyhaven.com/a/large_castle_door), CC0.
@@ -77,7 +102,7 @@ Look around and lean sideways. The nearby grasses should shift against the dista
 4. Press right B or H to wave. Move your controllers, switch weather with right A or F, or select a window. In the garden select a shape. Only the active scene is shared. Each device controls its own audio.
 5. Exit VR to access Leave. A guest stops appearing after 15 seconds without updates. The scene resets after the last active player times out. Room links are bearer invitations. Use nicknames, as anyone with the code can join. Voice is optional. There is no text chat.
 
-The server stores latest poses, names, wave timestamps and room state in SQLite. New joins purge expired entries. Exit VR alone keeps you connected. Players cannot physically block each other. The room uses HTTP snapshots with interpolation, so slight delays are expected.
+Cloudflare keeps the latest poses, names, wave timestamps and room state in memory. The alternate local server uses SQLite. Exiting VR alone keeps you connected. Players cannot physically block each other. Snapshots are interpolated, so slight delays are expected.
 
 ## Alternative local preview
 

@@ -1,3 +1,4 @@
+import { mapVersion, chambers, northWall } from "./dist/client/chambers.js";
 import { localServer } from "./local.mjs";
 import { once } from "node:events";
 import assert from "node:assert/strict";
@@ -12,6 +13,7 @@ if (http) {
 const url = external || "http://127.0.0.1:" + http.address().port;
 function guest(name, room = "W-XW45ABCD") {
   const identity = {
+    mapVersion,
     room,
     name,
     token: crypto.randomUUID().replaceAll("-", ""),
@@ -34,7 +36,18 @@ try {
   const hero = guest("Red", "C-CASTLE33"),
     ally = guest("Blue", "C-CASTLE33");
   const inside = { pose: [0, 1.6, -19, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+  await guest("Old", "C-CASTLE33")(null, { mapVersion: "old" }, 409);
+  await guest("Far", "C-CASTLE33")(
+    null,
+    { pose: [0, 1.6, northWall - 10, ...Array(9).fill(0)] },
+    400,
+  );
   const castle = (await hero(null, inside)).state;
+  assert.equal(castle.mapVersion, mapVersion);
+  assert.equal(
+    castle.enemies.length,
+    20 + chambers.flatMap((r) => r.enemies).length,
+  );
   await ally(null, inside);
   const hit = { id: 0, round: castle.round };
   await Promise.all([hero(hit, inside), ally(hit, inside)]);
@@ -45,7 +58,12 @@ try {
     (await hero({ ...hit, id: 1 }, { ...inside, seq: 2 })).state.enemies[1].hp,
     2,
   );
+  const lastSeal = chambers.at(-1).seal;
+  const remote = { pose: [0, 1.6, lastSeal, ...Array(9).fill(0)] };
+  await hero({ id: 0, round: castle.round }, remote);
+  assert.equal((await ally()).state.seals.at(-1), true);
   const late = guest("Late", "C-CASTLE33");
+  assert.equal((await late()).state.seals.at(-1), true);
   assert.equal((await late()).state.enemies[0].hp, 0);
   assert.equal((await hero("restart")).state.round, castle.round);
   for (let id = 1; id < castle.enemies.length; id++) {
@@ -57,10 +75,11 @@ try {
   assert((await hero()).state.enemies.every((m) => m.hp === 0));
   const again = (await hero("restart")).state;
   assert.notEqual(again.round, castle.round);
+  assert(!again.seals.some(Boolean));
   assert.equal((await late()).state.round, again.round);
   assert.equal((await ally(hit, inside)).state.enemies[0].hp, 2);
   console.log(
-    "Passed simultaneous damage, duplicate suppression, late join, full 20-zombie clear and replay",
+    `Passed co-op, checkpoints, late join, full ${castle.enemies.length}-zombie clear and replay`,
   );
   const speaker = guest("One", "C-VOICETST"),
     listener = guest("Two", "C-VOICETST"),

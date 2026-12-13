@@ -1,3 +1,138 @@
+// Add a row to extend the north wing. Distances are metres from the entry arch.
+// Each room has a clear central aisle and two rows of pillars.
+const chamberPlan = [
+  {
+    name: "Ember Forge",
+    theme: "forge",
+    color: 0xff6326,
+    depth: 22,
+    width: 24,
+    guards: [
+      [-4, 5],
+      [4, 8],
+      [-8, 11],
+      [4, 17],
+    ],
+  },
+  {
+    name: "Moonwell",
+    theme: "well",
+    color: 0x43e8dc,
+    depth: 24,
+    width: 20,
+    guards: [
+      [3, 5],
+      [-3, 9],
+      [7, 12],
+      [-4, 19],
+    ],
+  },
+  {
+    name: "Star Chamber",
+    theme: "stars",
+    color: 0xbd87ff,
+    depth: 26,
+    width: 28,
+    guards: [
+      [-4, 6],
+      [4, 10],
+      [-8, 13],
+      [3, 21],
+    ],
+  },
+];
+
+const hallEnd = -65;
+const archHalfWidth = 2.5;
+function buildWing(plan) {
+  let front = hallEnd;
+  const names = new Set();
+  return plan.map(({ name, theme, color, depth, width, guards }) => {
+    if (
+      !name?.trim() ||
+      names.has(name) ||
+      !["forge", "well", "stars"].includes(theme) ||
+      !Number.isInteger(color) ||
+      color < 0 ||
+      color > 0xffffff ||
+      !Number.isInteger(depth) ||
+      depth < 18 ||
+      depth > 40 ||
+      !Number.isInteger(width) ||
+      width < 18 ||
+      width > 36 ||
+      !Array.isArray(guards)
+    )
+      throw Error("Invalid chamber definition for " + name);
+    names.add(name);
+    const half = width / 2;
+    const room = {
+      name,
+      theme,
+      color,
+      depth,
+      half,
+      front,
+      back: front - depth,
+      center: front - depth / 2,
+      seal: front - 4,
+      pillarX: half - 4,
+      pillars: [front - 0.29 * depth, front - 0.71 * depth],
+      enemies: guards.map(([x, d]) => [x, front - d]),
+    };
+    for (const [x, z] of room.enemies)
+      if (
+        !Number.isFinite(x) ||
+        !Number.isFinite(z) ||
+        z > front - 2 ||
+        z < room.back + 2 ||
+        blockedInChamber(room, x, z, 0.6) ||
+        Math.hypot(x, z - room.seal) < 1.8
+      )
+        throw Error("Invalid guard position in " + name);
+    front = room.back;
+    return room;
+  });
+}
+
+const chambers = buildWing(chamberPlan);
+// An old open tab must never join a different map with mismatched enemy IDs.
+const mapVersion =
+  "north-1-" +
+  Array.from(JSON.stringify(chamberPlan))
+    .reduce(
+      (hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0,
+      2166136261,
+    )
+    .toString(36);
+const northWall = chambers.at(-1)?.back ?? hallEnd;
+const chamberAt = (z) =>
+  chambers.find((room) => z <= room.front && z >= room.back);
+
+function blockedInChamber(room, x, z, r) {
+  const u = Math.abs(x);
+  if (u > room.half - 1.6 - r) return true;
+  if (
+    Math.min(room.front - z, z - room.back) < 0.65 + r &&
+    u > archHalfWidth - r
+  )
+    return true;
+  return (
+    Math.abs(u - room.pillarX) < 0.86 + r &&
+    room.pillars.some((p) => Math.abs(z - p) < 0.86 + r)
+  );
+}
+
+// A seal is shared by the team, but each player has a separate landing spot.
+function landing(seals, slot) {
+  const index = seals.lastIndexOf(true);
+  if (index < 0) return null;
+  return [
+    ((slot % 3) - 1) * 1.4,
+    chambers[index].seal + Math.floor(slot / 3) * 1.45,
+  ];
+}
+
 // Meter coordinates shared by server movement, solo movement and scene construction.
 const gates = [-12, -35];
 const columns = [-40, -48, -56, -63];
@@ -22,16 +157,20 @@ const spawns = [
   [-22, -54],
   [16, -58],
   [22, -54],
+  ...chambers.flatMap((room) => room.enemies),
 ];
 function fresh(now) {
   return {
     round: now,
+    mapVersion,
+    seals: chambers.map(() => false),
     time: now,
     enemies: spawns.map(([x, z]) => ({ x, z, hp: 2, yaw: 0 })),
     shots: [],
   };
 }
 function zone(x, z) {
+  if (z <= hallEnd) return chamberAt(z)?.name ?? "North wall";
   if (z > -12) return "Bridge";
   if (z > -35) return "Courtyard";
   if (Math.abs(x) < 11) return "Great hall";
@@ -45,6 +184,12 @@ function zone(x, z) {
 }
 function solid(x, z, r = 0.3) {
   const u = Math.abs(x);
+  if (z < northWall + r) return true;
+  if (z <= hallEnd) {
+    const room = chamberAt(z);
+    return !room || blockedInChamber(room, x, z, r);
+  }
+  if (z < hallEnd + 0.65 + r && u > archHalfWidth - r) return true;
   if (z < -36 && z > -64 && u > 10 - r) {
     if (z > -36 - r || z < -64 + r || u > 26 - r) return true;
     if (u < 12 + r)
@@ -53,11 +198,7 @@ function solid(x, z, r = 0.3) {
     if (u > 24.1 - r) return true;
     return false;
   }
-  if (
-    z > 9 - r ||
-    z < -65 + r ||
-    Math.abs(x) > (z > -12 ? 6 : z > -35 ? 15 : 10) - r
-  )
+  if (z > 9 - r || Math.abs(x) > (z > -12 ? 6 : z > -35 ? 15 : 10) - r)
     return true;
   if (gates.some((g) => Math.abs(z - g) < 1.35 + r && Math.abs(x) > 2.42 - r))
     return true;
@@ -83,8 +224,22 @@ function clearPath(a, b) {
 function advance(game, players, now) {
   const dt = Math.min(0.65, Math.max(0, (now - game.time) / 1000));
   game.time = now;
+  for (const p of players) {
+    if (Math.abs(p.x) > 1.5 || p.z > hallEnd) continue;
+    const i = chambers.findIndex(
+      (room) => Math.hypot(p.x, p.z - room.seal) <= 1.5,
+    );
+    if (i >= 0) game.seals[i] = true;
+  }
+  // Only simulate enemies near a player. Include the whole party in split rooms.
+  const active = game.enemies.filter(
+    (m) =>
+      m.hp &&
+      players.some((p) => Math.abs(p.z - m.z) < 35 && Math.abs(p.x - m.x) < 35),
+  );
+  const awake = new Set(active);
   game.enemies.forEach((m, i) => {
-    if (!m.hp) return;
+    if (!awake.has(m)) return;
     let d = 16,
       target;
     for (const p of players) {
@@ -108,7 +263,7 @@ function advance(game, players, now) {
     if (players.includes(target) && d < 0.85) speed = 0;
     let dx = speed * Math.sin(m.yaw),
       dz = speed * Math.cos(m.yaw);
-    for (const b of game.enemies) {
+    for (const b of active) {
       if (m === b || !b.hp) continue;
       const dist = Math.hypot(b.x - m.x, b.z - m.z);
       if (dist < 1.02 && dist > 0.0001) {
@@ -136,7 +291,6 @@ function strike(game, hit, player, now) {
 }
 
 // Shared by both hosting options. Never expose tokens or another peer's SDP.
-
 const reply = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const lifetime = 15000;
@@ -154,6 +308,8 @@ async function validate(body) {
     return reply({ error: "Check the room code" }, 400);
   if (leave) return {};
   const castle = room[0] === "C";
+  if (castle && body.mapVersion !== mapVersion)
+    return reply({ error: "Castle updated. Reload the page and rejoin." }, 409);
   const winter = room[0] === "W",
     count = castle ? 0 : winter ? 20 : 3;
   if (
@@ -164,7 +320,11 @@ async function validate(body) {
     seq < 1 ||
     !Array.isArray(pose) ||
     pose.length !== 12 ||
-    !pose.every((n) => Number.isFinite(n) && Math.abs(n) < 100) ||
+    !pose.every(
+      (n, i) =>
+        Number.isFinite(n) &&
+        (castle && i === 2 ? n >= northWall - 4 && n < 100 : Math.abs(n) < 100),
+    ) ||
     !(
       action === null ||
       (castle &&
@@ -363,7 +523,10 @@ export default {
       // The compare-and-swap serializes simultaneous hits without a dedicated host.
       for (let attempt = 0; attempt < 6; attempt++) {
         let game = JSON.parse(previous);
-        const newMap = game.enemies.length !== spawns.length;
+        const newMap =
+          game.mapVersion !== mapVersion ||
+          game.enemies.length !== spawns.length ||
+          game.seals?.length !== chambers.length;
         if (newMap) game = fresh(now);
         const tick = Math.max(game.time, Date.now());
         const key = token.slice(0, 16);

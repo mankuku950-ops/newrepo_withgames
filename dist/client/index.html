@@ -283,7 +283,9 @@
       }
       @media (max-width: 520px) {
         #score {
-          font-size: 10px;
+          font-size: clamp(8px, 2.55vw, 10px);
+          letter-spacing: 0;
+          max-width: calc(100vw - 130px);
           right: 8px;
           padding: 10px 8px;
         }

@@ -1,3 +1,5 @@
+import { northWing } from "./wing.js";
+import { northWall, hallEnd } from "./chambers.js";
 import * as T from "./vendor/three.module.min.js";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
@@ -183,7 +185,7 @@ export function fortress(scene, load = typeof document !== "undefined") {
     box(x, y, z + 0.08, 0.1, 2.76, 0.08, brass);
     box(x, y + 3, z, 2.65, 0.13, 0.18, brass);
   }
-  box(0, -0.27, -29, 56, 0.54, 85, 0xbabcce, floor);
+  box(0, -0.27, (hallEnd + 13) / 2, 56, 0.54, 13 - hallEnd, 0xbabcce, floor);
   for (const s of [-1, 1]) {
     box(s * 6, 0.53, -1, 0.52, 1.1, 24, rock, wall);
     for (let z = 7; z >= -9; z -= 5) {
@@ -318,15 +320,34 @@ export function fortress(scene, load = typeof document !== "undefined") {
       );
     put(new T.TorusGeometry(2.82, 0.15, 6, 40), detail, brass, 0, 12, z);
   }
-  box(0, 8, -66, 24, 16, 2, rock, wall);
+
   box(0, 16.65, -50, 22, 1, 32, slate);
   box(0, 0.012, -50, 4.2, 0.023, 29, 0x652137);
   for (const s of [-1, 1]) {
     box(s * 1.9, 0.029, -50, 0.06, 0.01, 29, brass);
     banner(s * 5, -64.85, 6.25);
   }
-  for (const [mat, geos] of batches)
-    scene.add(new T.Mesh(mergeGeometries(geos), mat));
+  function flush(group) {
+    for (const [mat, geos] of batches)
+      group.add(new T.Mesh(mergeGeometries(geos), mat));
+    batches.clear();
+  }
+  flush(scene);
+  const updateWing = northWing(scene, {
+    box,
+    drum,
+    put,
+    arch,
+    flush,
+    wall,
+    floor,
+    lit,
+    detail,
+    brass,
+    rock,
+    slate,
+    edge,
+  });
   const embers = new T.BufferGeometry(),
     bits = Float32Array.from({ length: 1500 }, (_, i) =>
       i % 3 === 0
@@ -393,7 +414,7 @@ export function fortress(scene, load = typeof document !== "undefined") {
         scene.add(gate);
       }
       door.scale.setScalar(2.8);
-      door.position.set(0, 0.04, -64.83);
+      door.position.set(0, 0.04, northWall + 0.17);
       scene.add(door);
     });
     asset("gothic_statue", (statue) => {
@@ -406,7 +427,8 @@ export function fortress(scene, load = typeof document !== "undefined") {
       }
     });
   }
-  return (t, eye) => {
+  return (t, eye, seals) => {
+    updateWing(t, eye, seals);
     sky.position.copy(eye);
     ash.position.x = Math.sin(t * 0.00038) * 0.78;
     ash.position.y = Math.sin(t * 0.00032) * 1.1;

@@ -1,3 +1,12 @@
+import {
+  mapVersion,
+  chambers,
+  hallEnd,
+  northWall,
+  chamberAt,
+  blockedInChamber,
+  archHalfWidth,
+} from "./chambers.js";
 // Meter coordinates shared by server movement, solo movement and scene construction.
 export const gates = [-12, -35];
 export const columns = [-40, -48, -56, -63];
@@ -22,16 +31,20 @@ export const spawns = [
   [-22, -54],
   [16, -58],
   [22, -54],
+  ...chambers.flatMap((room) => room.enemies),
 ];
 export function fresh(now) {
   return {
     round: now,
+    mapVersion,
+    seals: chambers.map(() => false),
     time: now,
     enemies: spawns.map(([x, z]) => ({ x, z, hp: 2, yaw: 0 })),
     shots: [],
   };
 }
 export function zone(x, z) {
+  if (z <= hallEnd) return chamberAt(z)?.name ?? "North wall";
   if (z > -12) return "Bridge";
   if (z > -35) return "Courtyard";
   if (Math.abs(x) < 11) return "Great hall";
@@ -45,6 +58,12 @@ export function zone(x, z) {
 }
 export function solid(x, z, r = 0.3) {
   const u = Math.abs(x);
+  if (z < northWall + r) return true;
+  if (z <= hallEnd) {
+    const room = chamberAt(z);
+    return !room || blockedInChamber(room, x, z, r);
+  }
+  if (z < hallEnd + 0.65 + r && u > archHalfWidth - r) return true;
   if (z < -36 && z > -64 && u > 10 - r) {
     if (z > -36 - r || z < -64 + r || u > 26 - r) return true;
     if (u < 12 + r)
@@ -53,11 +72,7 @@ export function solid(x, z, r = 0.3) {
     if (u > 24.1 - r) return true;
     return false;
   }
-  if (
-    z > 9 - r ||
-    z < -65 + r ||
-    Math.abs(x) > (z > -12 ? 6 : z > -35 ? 15 : 10) - r
-  )
+  if (z > 9 - r || Math.abs(x) > (z > -12 ? 6 : z > -35 ? 15 : 10) - r)
     return true;
   if (gates.some((g) => Math.abs(z - g) < 1.35 + r && Math.abs(x) > 2.42 - r))
     return true;
@@ -83,8 +98,22 @@ export function clearPath(a, b) {
 export function advance(game, players, now) {
   const dt = Math.min(0.65, Math.max(0, (now - game.time) / 1000));
   game.time = now;
+  for (const p of players) {
+    if (Math.abs(p.x) > 1.5 || p.z > hallEnd) continue;
+    const i = chambers.findIndex(
+      (room) => Math.hypot(p.x, p.z - room.seal) <= 1.5,
+    );
+    if (i >= 0) game.seals[i] = true;
+  }
+  // Only simulate enemies near a player. Include the whole party in split rooms.
+  const active = game.enemies.filter(
+    (m) =>
+      m.hp &&
+      players.some((p) => Math.abs(p.z - m.z) < 35 && Math.abs(p.x - m.x) < 35),
+  );
+  const awake = new Set(active);
   game.enemies.forEach((m, i) => {
-    if (!m.hp) return;
+    if (!awake.has(m)) return;
     let d = 16,
       target;
     for (const p of players) {
@@ -108,7 +137,7 @@ export function advance(game, players, now) {
     if (players.includes(target) && d < 0.85) speed = 0;
     let dx = speed * Math.sin(m.yaw),
       dz = speed * Math.cos(m.yaw);
-    for (const b of game.enemies) {
+    for (const b of active) {
       if (m === b || !b.hp) continue;
       const dist = Math.hypot(b.x - m.x, b.z - m.z);
       if (dist < 1.02 && dist > 0.0001) {

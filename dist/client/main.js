@@ -1,20 +1,40 @@
+import * as THREE from "./vendor/three.module.min.js";
 import { castleControls } from "./controls.js";
-import { night } from "./night.js";
 import { solid } from "./siege.js";
-const castle = new URLSearchParams(location.search).has("castle");
 import { multiplayer } from "./multiplayer.js";
 import { weather } from "./weather.js";
-import { details } from "./props.js";
 import { blocked, world } from "./walk.js";
-import { winter, height } from "./winter.js";
-const snowy = !castle && !new URLSearchParams(location.search).has("garden");
-import * as THREE from "./vendor/three.module.min.js";
-import { garden } from "./garden.js";
+
+const query = new URLSearchParams(location.search);
+const castle = query.has("castle");
+const snowy = !castle && !query.has("garden");
+// Fetch only the selected landscape and its scene-specific dependencies.
+const { night, winter, height, garden } = await (castle
+  ? import("./night.js")
+  : snowy
+    ? import("./winter.js")
+    : import("./garden.js"));
 const status = document.querySelector("#status");
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x839fbc);
 scene.fog = new THREE.Fog(0x839fbc, 24, 65);
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const canvas3D = document.createElement("canvas");
+const context =
+  canvas3D.getContext("webgl2", { antialias: true }) ||
+  canvas3D.getContext("webgl2", { antialias: false });
+if (!context) {
+  const panel = document.querySelector("#panel");
+  const heading = document.createElement("h1");
+  heading.textContent = "WebGL 2 required";
+  status.textContent =
+    "Open this link in Meta Quest Browser or enable graphics acceleration in your browser and restart it.";
+  const retry = document.createElement("button");
+  retry.textContent = "Try again";
+  retry.onclick = () => location.reload();
+  panel.replaceChildren(heading, status, retry);
+  throw new Error(status.textContent);
+}
+const renderer = new THREE.WebGLRenderer({ canvas: canvas3D, context });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.xr.enabled = true;
@@ -44,15 +64,17 @@ const weatherButton = document.querySelector("#weather");
 weatherButton.hidden = !snowy;
 const simulate = snowy ? weather(scene, weatherButton) : null;
 const controllers = [];
-function spawn(slot = 0) {
-  const [x, z] = [
-    [0, 4],
-    [1.5, 2.6],
-    [-1.5, 2.6],
-    [2.8, 4.1],
-    [-2.8, 4.1],
-    [0, 5.6],
-  ][slot];
+function spawn(slot = 0, point) {
+  const [x, z] =
+    point ??
+    [
+      [0, 4],
+      [1.5, 2.6],
+      [-1.5, 2.6],
+      [2.8, 4.1],
+      [-2.8, 4.1],
+      [0, 5.6],
+    ][slot];
   rig.position.set(x, snowy ? height(x, z) : 0, z);
 }
 const game = castle ? night(scene, camera, rig, controllers, renderer) : null;
@@ -89,6 +111,7 @@ if (snowy) {
 }
 let aHeld = false;
 if (snowy) {
+  const { details } = await import("./props.js");
   details(scene, renderer, ground);
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT") return;
@@ -226,7 +249,7 @@ function reset() {
 document.querySelector("#reset").onclick = reset;
 renderer.xr.addEventListener("sessionstart", () => {
   pad?.release();
-  spawn(room.slot);
+  spawn(room.slot, game?.checkpoint(room.slot));
   rig.rotation.set(0, 0, 0);
   if (atGate) {
     const [x, z] = world(
@@ -428,7 +451,7 @@ if (castle) {
   document.querySelector("#panel p").innerHTML =
     '<a href="?winter">Winter tower</a> &nbsp; · &nbsp; <a href="?garden">Garden</a>';
   document.querySelector("#hint").textContent =
-    "Clear the courtyard, great hall and four side rooms. Two hits defeat a zombie. Three bites return you to the bridge.";
+    "Beyond the Great Hall, walk through floating crystals to set team checkpoints. Three bites return you to the furthest checkpoint or the bridge.";
   document.querySelector("#score").hidden = false;
   document.querySelector("#controls").hidden = false;
   document.querySelector("#music").textContent = "Castle ambience";

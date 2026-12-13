@@ -126,7 +126,10 @@ export default {
       // The compare-and-swap serializes simultaneous hits without a dedicated host.
       for (let attempt = 0; attempt < 6; attempt++) {
         let game = JSON.parse(previous);
-        const newMap = game.enemies.length !== spawns.length;
+        const newMap =
+          game.mapVersion !== mapVersion ||
+          game.enemies.length !== spawns.length ||
+          game.seals?.length !== chambers.length;
         if (newMap) game = fresh(now);
         const tick = Math.max(game.time, Date.now());
         const key = token.slice(0, 16);

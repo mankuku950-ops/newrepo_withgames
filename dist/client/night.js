@@ -1,3 +1,4 @@
+import { landing, chambers } from "./chambers.js";
 import * as T from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 import { walker } from "./walkers.js";
@@ -35,13 +36,19 @@ export function night(scene, camera, rig, controllers, renderer) {
     lastText = "",
     audio,
     party = [],
-    lastShot = 0;
+    lastShot = 0,
+    models,
+    lastSeals = 0,
+    noticeUntil = 0,
+    notice = "";
+  const footprint = new T.CircleGeometry(0.54, 18);
+  const markerGeometry = new T.BoxGeometry(0.24, 0.116, 0.08);
   const group = game.enemies.map((m, i) => {
     const node = new T.Group();
     node.position.set(m.x, 0, m.z);
     scene.add(node);
     const disk = new T.Mesh(
-      new T.CircleGeometry(0.54, 18),
+      footprint,
       new T.MeshBasicMaterial({
         color: 0x030409,
         transparent: true,
@@ -53,7 +60,7 @@ export function night(scene, camera, rig, controllers, renderer) {
     disk.position.y = 0.045;
     node.add(disk);
     const marker = new T.Mesh(
-      new T.BoxGeometry(0.24, 0.116, 0.08),
+      markerGeometry,
       new T.MeshBasicMaterial({ color: 0xf13846 }),
     );
     marker.position.y = 2.04;
@@ -66,12 +73,8 @@ export function night(scene, camera, rig, controllers, renderer) {
       loader.loadAsync("./keep/" + name + ".glb"),
     ),
   )
-    .then((models) => {
-      group.forEach((e, i) => {
-        const f = i % 2;
-        e.rig = walker(models[f].scene, !!f, i);
-        e.node.add(e.rig.body);
-      });
+    .then((loaded) => {
+      models = loaded;
       ready = true;
     })
     .catch((e) => {
@@ -124,6 +127,7 @@ export function night(scene, camera, rig, controllers, renderer) {
     const first = game.round !== state.round;
     if (first) {
       hearts = 3;
+      invincible = noticeUntil = lastSeals = 0;
       lastShot = state.time;
     }
     game = state;
@@ -139,7 +143,10 @@ export function night(scene, camera, rig, controllers, renderer) {
     }
   }
   function restart(room) {
-    if (count() === 0 && !room.send("restart")) apply(fresh(Date.now()), []);
+    if (count() === 0 && !room.send("restart")) {
+      room.respawn();
+      apply(fresh(Date.now()), []);
+    }
   }
   const bounds = new T.Box3(),
     impact = new T.Vector3();
@@ -210,14 +217,22 @@ export function night(scene, camera, rig, controllers, renderer) {
       if (right.parent !== c) c.add(right);
       eye.setFromMatrixPosition(renderer.xr.getCamera().matrixWorld);
     } else camera.getWorldPosition(eye);
-    scenery(t, eye);
+
     for (const beam of beams)
       if (beam.visible) {
         beam.material.opacity -= dt * 6;
         beam.visible = beam.material.opacity > 0;
       }
+    if (ready && !room.active) advance(game, [eye], Date.now());
+    scenery(t, eye, game.seals);
     if (!ready) return;
-    if (!room.active) advance(game, [eye], Date.now());
+    const found = game.seals.filter(Boolean).length;
+    if (found > lastSeals) {
+      notice =
+        "TEAM CHECKPOINT · " + chambers[game.seals.lastIndexOf(true)].name;
+      noticeUntil = t + 2300;
+    }
+    lastSeals = found;
     for (const [i, e] of group.entries()) {
       const m = game.enemies[i],
         node = e.node;
@@ -261,11 +276,19 @@ export function night(scene, camera, rig, controllers, renderer) {
           hearts--;
           invincible = t + 1450;
           if (!hearts) {
-            room.respawn();
+            const point = landing(game.seals, room.slot);
+            room.respawn(point);
+            notice = point ? "BACK AT CHECKPOINT" : "RETURNED TO BRIDGE";
+            noticeUntil = t + 1800;
             hearts = 3;
             invincible = t + 3300;
           }
         }
+      }
+      if (visible && !e.rig) {
+        const f = i % 2;
+        e.rig = walker(models[f].scene, !!f, i);
+        node.add(e.rig.body);
       }
       if (visible)
         e.rig.animate(
@@ -279,16 +302,20 @@ export function night(scene, camera, rig, controllers, renderer) {
       e.marker.quaternion.copy(camera.quaternion);
     }
     const remaining = count();
-    const line = remaining
-      ? invincible > t + 1500
-        ? "RETURNED TO BRIDGE"
+    const line = !remaining
+      ? "CASTLE CLEAR · FIRE TO REPLAY"
+      : t < noticeUntil
+        ? notice
         : zone(eye.x, eye.z) +
           " · " +
           remaining +
-          " / " +
+          "/" +
           group.length +
-          " UNDEAD"
-      : "HALL CLEAR · FIRE TO REPLAY";
+          " undead · " +
+          found +
+          "/" +
+          chambers.length +
+          " seals";
     const health = document.querySelector("#hp");
     const key = line + hearts + room.mic;
     if (key !== lastText) {
@@ -309,5 +336,5 @@ export function night(scene, camera, rig, controllers, renderer) {
       map.needsUpdate = true;
     }
   }
-  return { step, apply, fire };
+  return { step, apply, fire, checkpoint: (slot) => landing(game.seals, slot) };
 }

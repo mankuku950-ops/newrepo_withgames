@@ -1,4 +1,5 @@
 // Shared by both hosting options. Never expose tokens or another peer's SDP.
+import { northWall, mapVersion } from "./dist/client/chambers.js";
 import { spawns } from "./dist/client/siege.js";
 export const reply = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -17,6 +18,8 @@ export async function validate(body) {
     return reply({ error: "Check the room code" }, 400);
   if (leave) return {};
   const castle = room[0] === "C";
+  if (castle && body.mapVersion !== mapVersion)
+    return reply({ error: "Castle updated. Reload the page and rejoin." }, 409);
   const winter = room[0] === "W",
     count = castle ? 0 : winter ? 20 : 3;
   if (
@@ -27,7 +30,11 @@ export async function validate(body) {
     seq < 1 ||
     !Array.isArray(pose) ||
     pose.length !== 12 ||
-    !pose.every((n) => Number.isFinite(n) && Math.abs(n) < 100) ||
+    !pose.every(
+      (n, i) =>
+        Number.isFinite(n) &&
+        (castle && i === 2 ? n >= northWall - 4 && n < 100 : Math.abs(n) < 100),
+    ) ||
     !(
       action === null ||
       (castle &&

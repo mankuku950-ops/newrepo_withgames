@@ -1,3 +1,4 @@
+import { mapVersion, chambers } from "./dist/client/chambers.js";
 // Run against Wrangler in a separate terminal. Only use a local test server.
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -21,6 +22,7 @@ const room = "C-" + crypto.randomUUID().slice(0, 8).toUpperCase();
 const a = roomTransport(room, url),
   b = roomTransport(room, url);
 const make = (name) => ({
+  mapVersion,
   room,
   name,
   token: crypto.randomUUID().replaceAll("-", ""),
@@ -43,6 +45,18 @@ try {
     (await (await b.send({ ...blue, seq: 2 })).json()).state.enemies[0].hp,
     1,
   );
+  const waypoint = [0, 1.6, chambers.at(-1).seal, ...Array(9).fill(0)];
+  await sleep(110);
+  const visit = await b.send({
+    ...blue,
+    seq: 3,
+    pose: waypoint,
+  });
+  assert.equal((await visit.json()).state.seals.at(-1), true);
+  assert.equal(
+    (await (await a.send({ ...red, seq: 3 })).json()).state.seals.at(-1),
+    true,
+  );
   // The server rejects a message that exceeds its limit and closes the socket.
   // The next valid request retries the same action over HTTP without double damage.
   const large = await a.send({ ...hit, padding: "x".repeat(49000) });
@@ -50,7 +64,7 @@ try {
   assert(!a.connected);
   assert.equal((await (await a.send(hit)).json()).state.enemies[0].hp, 1);
   assert.equal(
-    (await (await b.send({ ...blue, seq: 3, action })).json()).state.enemies[0]
+    (await (await b.send({ ...blue, seq: 4, action })).json()).state.enemies[0]
       .hp,
     0,
   );

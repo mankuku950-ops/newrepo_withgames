@@ -2,7 +2,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "node controls-test.mjs && node test.mjs && node model-test.mjs && node multiplayer-test.mjs",
+    "test": "node controls-test.mjs && node test.mjs && node model-test.mjs && node expansion-test.mjs && node multiplayer-test.mjs",
     "start": "node local.mjs",
     "build": "node build.mjs",
     "pretest": "npm run build",
