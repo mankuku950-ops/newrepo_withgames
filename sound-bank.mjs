@@ -1,0 +1,181 @@
+// Original effects, rendered once with Node. No sample downloads or runtime synth.
+import fs from "node:fs";
+import { clips, bankLength } from "./dist/client/clips.js";
+const rate = 32000,
+  tau = 2 * Math.PI;
+const out = new Int16Array(Math.round(rate * bankLength));
+let seed = 13661;
+const noise = () => (seed = (seed * 16807) % 2147483647) / 1073741824 - 1;
+const sin = Math.sin,
+  exp = Math.exp;
+const fades = (t, rise, decay) => (1 - exp(-t / rise)) * exp(-t / decay);
+const sweep = (t, from, to, decay) =>
+  sin(tau * (to * t + (from - to) * decay * (1 - exp(-t / decay))));
+function resonator(hz, width) {
+  const r = exp((-Math.PI * width) / rate),
+    c = 2 * r * Math.cos((tau * hz) / rate),
+    scale = 2 * (1 - r) * sin((tau * hz) / rate);
+  let y = 0,
+    z = 0;
+  return (x) => {
+    const next = scale * x + c * y - r * r * z;
+    z = y;
+    y = next;
+    return next;
+  };
+}
+function render(name, sample, peak = 0.88) {
+  const { offset, duration } = clips[name];
+  const pcm = new Float32Array(Math.round(duration * rate));
+  let max = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const t = i / rate;
+    const dry = sample(t, t / duration, noise());
+    // Early reflections from three different stone surfaces.
+    const value =
+      dry +
+      0.16 * (pcm[i - 1357] || 0) +
+      0.095 * (pcm[i - 2518] || 0) -
+      0.07 * (pcm[i - 3747] || 0);
+    pcm[i] = Math.tanh(value) * Math.min(1, t * 1800, (duration - t) * 44);
+    max = Math.max(max, Math.abs(pcm[i]));
+  }
+  for (let i = 0; i < pcm.length; i++)
+    out[Math.round(offset * rate) + i] = Math.round(
+      (pcm[i] * 32767 * peak) / max,
+    );
+}
+const rumble = resonator(127, 104),
+  grit = resonator(1480, 620);
+render("pulse", (t, u, n) => {
+  const pop = 1.2 * sweep(t, 270, 67, 0.017) * fades(t, 0.001, 0.049);
+  const crack = (n * 0.87 + grit(n) * 2) * exp(-t * 71);
+  const tail = rumble(n) * 0.94 * exp(-t * 11);
+  const arc = sweep(t, 1710, 290, 0.009) * exp(-t * 46) * 0.4;
+  const tick =
+    t > 0.055 ? 0.22 * (n + sin(7700 * t)) * exp(-(t - 0.055) * 105) : 0;
+  return pop + crack + arc + tail + tick;
+});
+render(
+  "hit",
+  (t, u, n) =>
+    0.8 * n * exp(-t * 57) +
+    (sin(tau * 978 * t) + sin(tau * 1452 * t) * 0.6) *
+      fades(t, 0.006, 0.037) *
+      0.46 +
+    0.5 * sweep(t, 300, 90, 0.02) * exp(-t * 26),
+);
+
+// Irregular glottal pulses, breath and two interpolating vowel shapes.
+function voice(name, pitch, open, close, rough, contour, shape) {
+  const filters = (v) => [
+    resonator(v[0], 95),
+    resonator(v[1], 160),
+    resonator(v[2], 260),
+  ];
+  const a = filters(open),
+    b = filters(close),
+    breath = resonator(2200, 1200);
+  let phase = 0,
+    drift = 0;
+  render(name, (t, u, n) => {
+    drift = drift * 0.989 + 0.011 * n;
+    phase +=
+      (tau *
+        pitch *
+        contour(u) *
+        (1 + 0.043 * sin(37 * t) + 0.08 * sin(15 * t) + 0.49 * drift)) /
+      rate;
+    const source =
+      Math.tanh(3.2 * sin(phase) + 0.77 * sin(phase * 0.5)) +
+      0.36 * sin(phase * 0.5) +
+      rough * noise() * (0.5 + 0.5 * sin(phase));
+    const vowel = (f) =>
+      f[0](source) + f[1](source) * 1.45 + f[2](source) * 1.05;
+    const mix = u + 0.16 * sin(t * 9);
+    const tone = (1 - mix) * vowel(a) + mix * vowel(b);
+    const rasp = breath(n) * rough * 0.18;
+    return (
+      shape(u) *
+      (0.78 + 0.19 * sin(phase / 3) + drift) *
+      (tone * 1.7 + 0.1 * source + rasp)
+    );
+  });
+}
+const oo = [325, 680, 2130],
+  ah = [678, 1180, 2540],
+  eh = [498, 1590, 2410],
+  oh = [447, 918, 2250];
+voice(
+  "growl",
+  82,
+  oo,
+  ah,
+  0.67,
+  (u) => 0.72 + 0.43 * sin(u * 3.9) + 0.07 * sin(u * 13),
+  (u) => sin(Math.PI * u) ** 0.76,
+);
+voice(
+  "moan",
+  126,
+  ah,
+  oo,
+  0.36,
+  (u) => 0.78 + 0.51 * sin(u * 3.5) + 0.04 * sin(19 * u),
+  (u) => sin(Math.PI * u) * (0.72 + 0.26 * sin(9 * u)),
+);
+voice(
+  "rasp",
+  73,
+  eh,
+  oh,
+  1.21,
+  (u) => 1.24 - 0.51 * u,
+  (u) => sin(Math.PI * u) ** 0.6 * (0.75 + 0.22 * sin(12 * u)),
+);
+voice(
+  "lunge",
+  148,
+  oh,
+  ah,
+  0.95,
+  (u) => 0.89 + 0.54 * sin(u * 4.5),
+  (u) => (1 - exp(-u * 24)) * (1 - u) ** 0.75,
+);
+voice(
+  "fall",
+  117,
+  ah,
+  oo,
+  0.68,
+  (u) => 1.23 - 0.82 * u,
+  (u) => (1 - exp(-u * 36)) * (1 - u),
+);
+const thud = resonator(104, 78),
+  tear = resonator(720, 300);
+render("hurt", (t, u, n) => {
+  const beat = (x) =>
+    x < 0 ? 0 : sweep(x, 174, 49, 0.022) * fades(x, 0.002, 0.082);
+  return (
+    1.25 * beat(t) +
+    0.6 * beat(t - 0.19) +
+    (0.8 * n + 1.7 * tear(n)) * exp(-t * 24) +
+    0.7 * thud(n) * exp(-t * 7) +
+    0.18 * noise() * exp(-Math.abs(t - 0.074) * 55)
+  );
+});
+const wav = Buffer.alloc(44 + out.byteLength);
+wav.write("RIFF");
+wav.writeUInt32LE(wav.length - 8, 4);
+wav.write("WAVEfmt ", 8);
+wav.writeUInt32LE(16, 16);
+wav.writeUInt16LE(1, 20);
+wav.writeUInt16LE(1, 22);
+wav.writeUInt32LE(rate, 24);
+wav.writeUInt32LE(rate * 2, 28);
+wav.writeUInt16LE(2, 32);
+wav.writeUInt16LE(16, 34);
+wav.write("data", 36);
+wav.writeUInt32LE(out.byteLength, 40);
+out.forEach((n, i) => wav.writeInt16LE(n, 44 + i * 2));
+fs.writeFileSync("dist/client/keep/storm.wav", wav);

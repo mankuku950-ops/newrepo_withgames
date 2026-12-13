@@ -1,4 +1,4 @@
-# Quest Lab 0.9 · Blackthorn
+# Quest Lab 0.10 · Blackthorn
 
 A six-player browser game for Meta Quest 3S, desktop and mobile. Cloudflare opens the castle by default. Use `/?winter` for the watchtower and `/?garden` for the original garden.
 
@@ -57,18 +57,24 @@ The engine skips distant enemy simulation, hides distant chambers and builds eac
 
 ## Play Blackthorn
 
-In Quest Browser, open Multiplayer, choose a nickname, create a room and share Copy invite. Friends can also open Blackthorn and enter the same room code. Confirm names, then enter VR. You can play solo by skipping the room. Everyone gets a pulse gun, including late arrivals. No friendly fire. The room holds up to six.
+In Quest Browser, open Multiplayer, choose a nickname, create a room and share Copy invite. Friends can also open Blackthorn and enter the same room code. Confirm names, then enter VR. You can play solo by skipping the room. Everyone gets a Stormcoil automatic pulse gun, including late arrivals. No friendly fire. The room holds up to six.
 
 Cross the bridge, clear the courtyard and enter the vaulted hall. The two left exits lead to the Archives and Crypt. The two right exits lead to the Chapel and Vault. Each pair connects through its own passage. Walk toward the red markers. Two hits defeat a zombie. The team shares enemy positions, damage and remaining count. Follow the central carpet through the far arch to the Ember Forge, Moonwell and Star Chamber. Pass through each floating crystal to light a team checkpoint. The crystal rises and turns gold. The counter shows the current area, enemies remaining and seals collected. Hold up the right controller to read it in VR.
 
 After three bites you respawn at the team's furthest checkpoint or at the bridge if no crystal is active. Late arrivals use that checkpoint too. Seals last for the current round. After the team clears all 32 enemies, fire again for a new round.
 
-- Quest 3S · Left stick moves, hold left grip to run, right stick turns 30°, trigger fires, B waves. Check your health bar on the right controller. X mutes after joining voice. Use the system menu to exit VR.
-- Desktop · WASD moves, Shift runs. Select Mouse look to lock the crosshair, then move the mouse and hold the left button to fire. Escape releases the cursor. In unlocked mode drag to look, click a target or use Space for the crosshair. V hides or opens the menu. H waves.
-- M pauses the background audio. Your own pulse sounds are separate. The old winter scene and garden remain available. Codes are scoped to the scene.
+- Quest 3S · Left stick moves, hold left grip to run, right stick turns 30°, hold the right trigger for automatic fire, B waves. Check your health bar on the right controller. X mutes after joining voice. Use the system menu to exit VR.
+- Desktop · WASD moves, Shift runs. Select Mouse look to lock the crosshair, then move the mouse and hold the left button to fire. Escape releases the cursor. In unlocked mode drag to look, click a target or hold Space for continuous fire at the crosshair. V hides or opens the menu. H waves.
+- M pauses the background audio. The Effects button toggles game sounds independently of music and voice chat. The old winter scene and garden remain available. Codes are scoped to the scene.
 
 - Mobile · Choose Play with touch. Use the left pad to walk, toggle Run, swipe to look and hold Fire. You can drag on Fire to keep tracking a target. Tap a zombie directly for light aim assistance.
 - The health bar shows three hits. The top counter and controller display identify the current area.
+
+## Castle sound
+
+Click, tap or select Enter VR to enable sound. Turn your head or camera to hear growls change direction. A snarl warns of a lunge. Back out of reach during the 360 ms warning to avoid damage. A low double thump confirms health loss. Close the menu or release the control after clearing the castle, then press again to replay.
+
+The original sound effects live in `dist/client/keep/storm.wav`. Use `npm run sound` after editing `sound-bank.mjs` or the timing in `dist/client/clips.js`. Commit the rebuilt WAV with the source. The mixer loads the bank once, limits simultaneous effects and remembers mute on this device. `npm test` checks the clips, timing, attack cancellation and held fire. Test stereo and trigger release on the headset as well.
 
 ## Room voice
 Join a room, then each participant who wants voice should select Join voice and allow microphone access before entering immersive mode. T or Quest X toggles mute. On mobile, reopen Menu and use Mute. Leave voice releases the microphone. Leaving the room ends voice. Other players with the code can also join voice. Only share codes with people you trust.

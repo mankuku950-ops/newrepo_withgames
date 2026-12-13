@@ -122,12 +122,28 @@ const ray = new THREE.Raycaster();
 const q = new THREE.Quaternion();
 const v = new THREE.Vector3();
 
+let trigger = null;
+function controllerRay(c) {
+  c.updateWorldMatrix(true, false);
+  c.getWorldPosition(v);
+  c.getWorldQuaternion(q);
+  ray.ray.origin.copy(v);
+  ray.ray.direction.set(0, 0, -1).applyQuaternion(q);
+  return ray;
+}
 for (let i = 0; i < 2; i++) {
   const c = renderer.xr.getController(i);
   rig.add(c);
   controllers.push(c);
   c.addEventListener("connected", (e) => (c.userData.side = e.data.handedness));
-  c.addEventListener("disconnected", () => delete c.userData.side);
+  const stop = () => {
+    if (trigger === c) trigger = null;
+  };
+  c.addEventListener("selectend", stop);
+  c.addEventListener("disconnected", () => {
+    stop();
+    delete c.userData.side;
+  });
   const line = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0, 0),
@@ -142,11 +158,13 @@ for (let i = 0; i < 2; i++) {
   }
   c.add(line);
   c.addEventListener("selectstart", () => {
-    c.updateWorldMatrix(true, false);
-    c.getWorldPosition(v);
-    c.getWorldQuaternion(q);
-    ray.set(v, new THREE.Vector3(0, 0, -1).applyQuaternion(q));
-    if (castle) return game.fire(ray, room);
+    controllerRay(c);
+    if (castle) {
+      if (renderer.xr.getSession()?.visibilityState !== "visible") return;
+      trigger = c;
+      game.unlock();
+      return game.fire(ray, room);
+    }
     const hit = ray
       .intersectObjects(objects, false)
       .find((hit) => !snowy || hit.face.normal.z > 0.9);
@@ -159,13 +177,31 @@ let yaw = 0,
 const keys = new Set();
 const down = { x: 0, y: 0, active: false, moved: false };
 window.addEventListener("keydown", (e) => {
-  if (e.target.tagName !== "INPUT") keys.add(e.code);
+  if (
+    e.target.tagName === "INPUT" ||
+    (e.code === "Space" && ["BUTTON", "SUMMARY"].includes(e.target.tagName))
+  )
+    return;
+  keys.add(e.code);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
-window.addEventListener("blur", () => keys.clear());
+function releaseInput() {
+  keys.clear();
+  trigger = null;
+  pad?.release();
+}
+window.addEventListener("blur", releaseInput);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) releaseInput();
+});
 const canvas = renderer.domElement;
 canvas.style.touchAction = "none";
-function shoot(x = innerWidth / 2, y = innerHeight / 2, assist = false) {
+function shoot(
+  x = innerWidth / 2,
+  y = innerHeight / 2,
+  assist = false,
+  held = false,
+) {
   if (renderer.xr.isPresenting) return;
   camera.updateWorldMatrix(true, false);
   const rect = canvas.getBoundingClientRect();
@@ -176,7 +212,7 @@ function shoot(x = innerWidth / 2, y = innerHeight / 2, assist = false) {
     },
     camera,
   );
-  game.fire(ray, room, assist);
+  game.fire(ray, room, assist, held);
 }
 const pad = castle
   ? castleControls(
@@ -236,7 +272,7 @@ let sprint = false,
   muteHeld = false;
 function reset() {
   atGate = false;
-  keys.clear();
+  releaseInput();
   turnReady = true;
   camera.scale.setScalar(1);
   pad?.release();
@@ -248,7 +284,11 @@ function reset() {
 }
 document.querySelector("#reset").onclick = reset;
 renderer.xr.addEventListener("sessionstart", () => {
-  pad?.release();
+  releaseInput();
+  const session = renderer.xr.getSession();
+  session.addEventListener("visibilitychange", () => {
+    if (session.visibilityState !== "visible") releaseInput();
+  });
   spawn(room.slot, game?.checkpoint(room.slot));
   rig.rotation.set(0, 0, 0);
   if (atGate) {
@@ -356,6 +396,8 @@ renderer.setAnimationLoop((time, frame) => {
   if (ring) ring.rotation.z = time * 0.00015;
   if (renderer.xr.isPresenting) {
     const session = renderer.xr.getSession();
+    if (trigger && trigger.visible && session.visibilityState === "visible")
+      game.fire(controllerRay(trigger), room, false, true);
     const pose = frame?.getViewerPose(renderer.xr.getReferenceSpace());
     if (!pose) return;
     frames++;
@@ -390,6 +432,7 @@ renderer.setAnimationLoop((time, frame) => {
   } else {
     sprint = keys.has("ShiftLeft") || keys.has("ShiftRight") || pad?.run;
     pad?.tick();
+    if (castle && keys.has("Space")) shoot(undefined, undefined, false, true);
     move(
       (pad?.x || 0) + Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
       (pad?.z || 0) + Number(keys.has("KeyS")) - Number(keys.has("KeyW")),
@@ -466,12 +509,10 @@ if (castle) {
     if (
       e.code === "Space" &&
       !renderer.xr.isPresenting &&
-      e.target.tagName !== "BUTTON"
+      !["BUTTON", "SUMMARY"].includes(e.target.tagName)
     ) {
       e.preventDefault();
-      camera.updateWorldMatrix(true, false);
-      ray.setFromCamera({ x: 0, y: 0 }, camera);
-      game.fire(ray, room);
+      shoot();
     }
   });
   document.querySelector("#cross").hidden = false;

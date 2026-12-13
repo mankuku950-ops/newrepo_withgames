@@ -2,7 +2,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "node controls-test.mjs && node test.mjs && node model-test.mjs && node expansion-test.mjs && node multiplayer-test.mjs",
+    "test": "node controls-test.mjs && node effects-test.mjs && node test.mjs && node model-test.mjs && node expansion-test.mjs && node multiplayer-test.mjs",
     "start": "node local.mjs",
     "build": "node build.mjs",
     "pretest": "npm run build",
@@ -10,7 +10,8 @@
     "dev": "wrangler dev --ip 127.0.0.1",
     "check": "npm test && wrangler deploy --dry-run",
     "deploy": "npm run check && wrangler deploy",
-    "test:cloudflare": "node cloudflare-test.mjs"
+    "test:cloudflare": "node cloudflare-test.mjs",
+    "sound": "node sound-bank.mjs"
   },
   "devDependencies": {
     "wrangler": "4.173.1"

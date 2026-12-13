@@ -75,6 +75,8 @@ export function castleControls(canvas, look, shoot, immersive) {
       sx: e.clientX,
       sy: e.clientY,
       moved: false,
+      started: performance.now(),
+      firing: false,
       touch: e.pointerType === "touch",
     };
   });
@@ -93,7 +95,8 @@ export function castleControls(canvas, look, shoot, immersive) {
   });
   canvas.addEventListener("pointerup", (e) => {
     if (drag?.id !== e.pointerId) return;
-    if (!drag.moved && !immersive()) shoot(e.clientX, e.clientY, drag.touch);
+    if (!drag.firing && !drag.moved && !immersive())
+      shoot(e.clientX, e.clientY, drag.touch);
     drag = null;
   });
   canvas.addEventListener("pointercancel", () => (drag = null));
@@ -137,13 +140,29 @@ export function castleControls(canvas, look, shoot, immersive) {
     state.fire = true;
     shoot(undefined, undefined, true);
   };
-  fire.onlostpointercapture = () => (state.fire = false);
+  fire.onpointerup =
+    fire.onpointercancel =
+    fire.onlostpointercapture =
+      () => {
+        state.fire = false;
+        finger = null;
+      };
   run.onclick = () => {
     state.run = !state.run;
     run.setAttribute("aria-pressed", String(state.run));
   };
   state.tick = () => {
-    if (state.fire && !immersive()) shoot(undefined, undefined, touch);
+    if (immersive()) return;
+    if (state.fire) shoot(undefined, undefined, touch, true);
+    else if (
+      drag &&
+      !drag.touch &&
+      !drag.moved &&
+      performance.now() - drag.started >= 175
+    ) {
+      shoot(drag.x, drag.y, false, drag.firing);
+      drag.firing = true;
+    }
   };
   state.release = release;
   return state;

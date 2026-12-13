@@ -1,0 +1,18 @@
+// One mono WAV, with a short silent guard between clips.
+export const durations = {
+  pulse: 0.36,
+  hit: 0.24,
+  growl: 1.94,
+  moan: 2.35,
+  rasp: 1.56,
+  lunge: 0.64,
+  hurt: 0.62,
+  fall: 1.05,
+};
+export const clips = {};
+let offset = 0;
+for (const [name, duration] of Object.entries(durations)) {
+  clips[name] = { offset, duration };
+  offset += duration + 0.04;
+}
+export const bankLength = offset;

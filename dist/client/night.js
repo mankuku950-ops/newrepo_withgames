@@ -5,15 +5,23 @@ import { walker } from "./walkers.js";
 
 import { fortress } from "./fortress.js";
 import { fresh, advance, strike, clearPath, zone } from "./siege.js";
-import { pulse } from "./pulse.js";
+import { effects, encounters } from "./effects.js";
+import { pulse, animatePulse, tip, automatic } from "./pulse.js";
 
 export function night(scene, camera, rig, controllers, renderer) {
+  const audio = effects(),
+    encounter = encounters(audio.play, clearPath);
+  const cadence = automatic();
   const scenery = fortress(scene),
     hud = document.querySelector("#score");
   const eye = new T.Vector3(),
-    desktop = pulse(),
-    right = pulse();
-  desktop.position.set(0.18, -0.16, -0.32);
+    desktop = new T.Group(),
+    viewModel = pulse(),
+    right = new T.Group(),
+    heldModel = pulse();
+  desktop.add(viewModel);
+  right.add(heldModel);
+  desktop.position.set(0.148, -0.167, -0.305);
   desktop.rotation.y = 0.18;
   camera.add(desktop);
   const panel = document.createElement("canvas");
@@ -31,10 +39,9 @@ export function night(scene, camera, rig, controllers, renderer) {
   let game = fresh(Date.now()),
     hearts = 3,
     invincible = 0,
-    next = 0,
+    firedAt = -Infinity,
     ready = false,
     lastText = "",
-    audio,
     party = [],
     lastShot = 0,
     models,
@@ -104,28 +111,20 @@ export function night(scene, camera, rig, controllers, renderer) {
     line.visible = true;
     line.material.opacity = 1;
   }
-  function chime(hit) {
-    try {
-      audio ??= new AudioContext();
-      if (audio.state === "suspended") audio.resume();
-      const o = audio.createOscillator(),
-        gain = audio.createGain(),
-        t = audio.currentTime;
-      o.type = "triangle";
-      o.frequency.setValueAtTime(hit ? 1010 : 570, t);
-      o.frequency.exponentialRampToValueAtTime(72, t + 0.17);
-      gain.gain.setValueAtTime(0.16, t);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-      o.connect(gain).connect(audio.destination);
-      o.start();
-      o.stop(t + 0.24);
-    } catch {}
-  }
   const count = () => game.enemies.filter((e) => e.hp > 0).length;
   function apply(state, players) {
     if (state?.enemies?.length !== group.length) return;
     const first = game.round !== state.round;
     if (first) {
+      encounter.reset();
+      // A late join is a snapshot, not a burst of old defeat sounds.
+      group.forEach((e, i) => {
+        const m = state.enemies[i];
+        e.hp = m.hp;
+        e.expire = m.hp ? 0 : -1;
+        e.node.visible = !!m.hp;
+        e.node.position.set(m.x, 0, m.z);
+      });
       hearts = 3;
       invincible = noticeUntil = lastSeals = 0;
       lastShot = state.time;
@@ -134,11 +133,15 @@ export function night(scene, camera, rig, controllers, renderer) {
     party = players;
     for (const [slot, id, time] of game.shots) {
       const p = players.find((p) => p.slot === slot);
-      if (time > lastShot && p && !p.me)
+      if (time > lastShot && p && !p.me) {
+        const from = { x: p.pose[0], z: p.pose[2] };
+        if (Math.hypot(eye.x - from.x, eye.z - from.z) < 24)
+          audio.play("pulse", from, 0.32);
         trace(
           new T.Vector3(...p.pose.slice(0, 3)).add(new T.Vector3(0, -0.32, 0)),
           group[id].node.position.clone().add(new T.Vector3(0, 1, 0)),
         );
+      }
       lastShot = Math.max(lastShot, time);
     }
   }
@@ -150,13 +153,16 @@ export function night(scene, camera, rig, controllers, renderer) {
   }
   const bounds = new T.Box3(),
     impact = new T.Vector3();
-  function fire(ray, room, assist = false) {
-    if (!ready || performance.now() < next) return;
-    next = performance.now() + 235;
+  function fire(ray, room, assist = false, held = false) {
+    if (!ready) return;
     if (!count()) {
-      restart(room);
+      if (!held) restart(room);
       return;
     }
+    const now = performance.now();
+    if (!cadence(now)) return;
+    firedAt = now;
+    audio.play("pulse", null, 0.53);
     let dist = 38,
       id = -1;
     for (const [i, e] of group.entries()) {
@@ -192,16 +198,16 @@ export function night(scene, camera, rig, controllers, renderer) {
         }
       });
     }
-    const from = new T.Vector3(0, 0, -0.36);
-    if (renderer.xr.isPresenting) from.copy(ray.ray.origin);
-    else desktop.localToWorld(from);
+    const from = new T.Vector3(0, 0, tip);
+    if (renderer.xr.isPresenting)
+      from.copy(ray.ray.origin).addScaledVector(ray.ray.direction, -tip);
+    else viewModel.localToWorld(from);
     trace(
       from,
       id >= 0
         ? group[id].node.position.clone().add(new T.Vector3(0, 1.17, 0))
         : ray.ray.at(dist, new T.Vector3()),
     );
-    chime(id >= 0);
     if (id >= 0) {
       const action = { id, round: game.round };
       if (!room.send(action)) strike(game, action, eye, Date.now());
@@ -211,6 +217,7 @@ export function night(scene, camera, rig, controllers, renderer) {
   function step(t, dt, room) {
     const vr = renderer.xr.isPresenting;
     desktop.visible = !vr;
+    animatePulse(vr ? heldModel : viewModel, performance.now() - firedAt, dt);
     if (vr) {
       const c =
         controllers.find((c) => c.userData.side === "right") || controllers[0];
@@ -218,6 +225,7 @@ export function night(scene, camera, rig, controllers, renderer) {
       eye.setFromMatrixPosition(renderer.xr.getCamera().matrixWorld);
     } else camera.getWorldPosition(eye);
 
+    audio.listen(t, eye, vr ? renderer.xr.getCamera() : camera);
     for (const beam of beams)
       if (beam.visible) {
         beam.material.opacity -= dt * 6;
@@ -237,6 +245,12 @@ export function night(scene, camera, rig, controllers, renderer) {
       const m = game.enemies[i],
         node = e.node;
       if (e.hp !== m.hp) {
+        if (
+          m.hp < e.hp &&
+          Math.hypot(eye.x - m.x, eye.z - m.z) < 24 &&
+          clearPath(eye, m)
+        )
+          audio.play(m.hp ? "hit" : "fall", m, m.hp ? 0.46 : 0.64);
         if (!m.hp) {
           e.expire = t + 1500;
         } else if (!e.hp) {
@@ -271,20 +285,6 @@ export function night(scene, camera, rig, controllers, renderer) {
           ));
       const visible = near < 31 && (near < 6 || clearPath(eye, m));
       node.visible = visible;
-      if (m.hp) {
-        if (near < 1.26 && t > invincible && clearPath(eye, m)) {
-          hearts--;
-          invincible = t + 1450;
-          if (!hearts) {
-            const point = landing(game.seals, room.slot);
-            room.respawn(point);
-            notice = point ? "BACK AT CHECKPOINT" : "RETURNED TO BRIDGE";
-            noticeUntil = t + 1800;
-            hearts = 3;
-            invincible = t + 3300;
-          }
-        }
-      }
       if (visible && !e.rig) {
         const f = i % 2;
         e.rig = walker(models[f].scene, !!f, i);
@@ -300,6 +300,18 @@ export function night(scene, camera, rig, controllers, renderer) {
         );
       e.marker.scale.set(m.hp === 1 ? 1.2 : 2.4, 0.42, 0.42);
       e.marker.quaternion.copy(camera.quaternion);
+    }
+    if (encounter.tick(t, eye, game.enemies, invincible)) {
+      hearts--;
+      invincible = t + 1450;
+      if (!hearts) {
+        const point = landing(game.seals, room.slot);
+        room.respawn(point);
+        notice = point ? "BACK AT CHECKPOINT" : "RETURNED TO BRIDGE";
+        noticeUntil = t + 1800;
+        hearts = 3;
+        invincible = t + 3300;
+      }
     }
     const remaining = count();
     const line = !remaining
@@ -336,5 +348,11 @@ export function night(scene, camera, rig, controllers, renderer) {
       map.needsUpdate = true;
     }
   }
-  return { step, apply, fire, checkpoint: (slot) => landing(game.seals, slot) };
+  return {
+    step,
+    apply,
+    fire,
+    unlock: audio.unlock,
+    checkpoint: (slot) => landing(game.seals, slot),
+  };
 }

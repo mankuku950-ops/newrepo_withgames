@@ -78,3 +78,17 @@ assert(!input.run && !input.fire);
 console.log(
   "Mobile tap, simultaneous walk/aim/fire, mouse lock, run and blur reset passed",
 );
+input.tick();
+assert.equal(input.fire, false);
+canvas.listeners.pointerdown({ ...touch(125, 145), pointerType: "mouse" });
+input.tick();
+assert.equal(shots.at(-1)[3], true);
+window.listeners.pointerup({ pointerType: "mouse" });
+assert(!input.fire);
+const beforeRelease = shots.length;
+input.tick();
+assert.equal(shots.length, beforeRelease);
+el("fire").onpointerdown({ ...touch(50, 60), pointerId: 9 });
+el("fire").onpointercancel();
+assert(!input.fire);
+console.log("Passed held fire, mouse release and touch cancellation");

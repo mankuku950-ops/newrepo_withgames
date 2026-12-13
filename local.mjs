@@ -44,6 +44,7 @@ export function localServer() {
     ".js": "text/javascript",
     ".jpg": "image/jpeg",
     ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
     ".gltf": "model/gltf+json",
   };
   const http = createServer(async (req, res) => {
