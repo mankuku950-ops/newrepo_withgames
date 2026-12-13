@@ -7,6 +7,7 @@ export class CastleMotion {
 
   reset() {
     this.height = this.velocity = this.landing = 0;
+    this.sprint = false;
     this.phase = this.pace = this.lean = 0;
     this.turn = this.tilt = 0;
   }
@@ -37,6 +38,7 @@ export class CastleMotion {
       }
     }
     const speed = dt && !this.height ? distance / dt : 0;
+    this.sprint = speed > 2.3;
     this.phase += dt * (4 + speed * 1.65);
     this.pace += (Math.min(1.8, speed / 2) - this.pace) * smooth;
     this.lean += ((dt ? sideways / dt / 3.6 : 0) - this.lean) * smooth;

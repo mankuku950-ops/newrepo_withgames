@@ -86,6 +86,15 @@ try {
     (await hero({ ...hit, id: 1 }, { ...inside, seq: 2 })).state.enemies[1].hp,
     2,
   );
+  await hero({ ...hit, weapon: 3 }, inside, 400);
+  await hero(null, { pose: [...inside.pose, 2, 3] }, 400);
+  const extended = [...inside.pose, 1, 1];
+  await hero({ ...hit, id: 1, weapon: 1 }, { pose: extended });
+  const observer = await ally(null, inside);
+  assert.deepEqual(observer.players.find((p) => !p.me).pose, extended);
+  assert.equal(observer.state.enemies[1].hp, 0);
+  assert.equal(observer.state.enemies[1].leap, null);
+  assert.equal(observer.state.shots.at(-1)[3], 1);
   const lastSeal = chambers.at(-1).seal;
   const remote = { pose: [0, 1.6, lastSeal, ...Array(9).fill(0)] };
   await hero({ id: 0, round: castle.round }, remote);

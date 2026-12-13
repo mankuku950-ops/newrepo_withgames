@@ -48,7 +48,8 @@ export function mixer(ctx, bank) {
     },
     play(name, at = null, volume = 0.5, rate = 1) {
       if (voices.size >= 12) {
-        if (!["hurt", "lunge", "pulse"].includes(name)) return;
+        if (!["hurt", "lunge", "pulse", "shriek", "roar"].includes(name))
+          return;
         const oldest = voices.values().next().value;
         oldest.source.stop();
         remove(oldest);
@@ -166,20 +167,41 @@ export function effects() {
 
 // A single pending attack gives a warning and keeps crowds from stacking damage.
 export function encounters(play, clearPath) {
+  const landings = new Map();
   let nextCall = 0,
     lastCall = -1,
     cursor = 0,
     attack = null,
     recover = 0;
   return {
-    reset() {
+    reset(enemies = []) {
+      landings.clear();
+      enemies.forEach((m, i) => {
+        if (m.landed) landings.set(i, m.landed);
+      });
       attack = null;
       recover = nextCall = 0;
       lastCall = -1;
     },
-    tick(t, eye, enemies, invincible) {
+    tick(t, eye, enemies, invincible, roomTime = t) {
       const canReach = (m, r) =>
-        m.hp && Math.hypot(m.x - eye.x, m.z - eye.z) < r && clearPath(eye, m);
+        m.hp &&
+        !m.leap &&
+        Math.hypot(m.x - eye.x, m.z - eye.z) < r &&
+        clearPath(eye, m);
+      let struck = false;
+      enemies.forEach((m, i) => {
+        if (!m.landed || landings.get(i) === m.landed) return;
+        landings.set(i, m.landed);
+        if (roomTime - m.landed < 420 && t >= invincible && canReach(m, 1.28))
+          struck = true;
+      });
+      if (struck) {
+        attack = null;
+        recover = t + 900;
+        play("hurt", null, 0.8);
+        return true;
+      }
       if (attack) {
         const m = enemies[attack.id];
         if (!canReach(m, 1.85) || t < invincible) attack = null;

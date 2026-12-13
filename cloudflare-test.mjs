@@ -8,7 +8,16 @@ const url = "http://127.0.0.1:8787";
 const home = await fetch(url);
 assert.equal(home.url, url + "/?castle");
 assert.match(await home.text(), /Blackthorn/);
-for (const file of ["main.js", "?winter", "?garden", "transport.js"])
+for (const file of [
+  "main.js",
+  "?winter",
+  "?garden",
+  "transport.js",
+  "keep/moon.glb",
+  "keep/ember.glb",
+  "keep/hunter.glb",
+  "keep/storm.wav",
+])
   assert.equal((await fetch(url + "/" + file)).status, 200);
 for (const file of ["cloudflare.js", "package.json", "rooms.js", ".env"])
   assert.equal((await fetch(url + "/" + file)).status, 404);

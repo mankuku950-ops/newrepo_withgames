@@ -29,7 +29,13 @@ export async function validate(body) {
     !Number.isSafeInteger(seq) ||
     seq < 1 ||
     !Array.isArray(pose) ||
-    pose.length !== 12 ||
+    !(
+      pose.length === 12 ||
+      (castle &&
+        pose.length === 14 &&
+        [0, 1, 2].includes(pose[12]) &&
+        [0, 1].includes(pose[13]))
+    ) ||
     !pose.every(
       (n, i) =>
         Number.isFinite(n) &&
@@ -41,6 +47,8 @@ export async function validate(body) {
         (action === "restart" ||
           (action &&
             Number.isSafeInteger(action.round) &&
+            (action.weapon === undefined ||
+              [0, 1, 2].includes(action.weapon)) &&
             Number.isInteger(action.id) &&
             action.id >= 0 &&
             action.id < spawns.length))) ||

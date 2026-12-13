@@ -1,10 +1,11 @@
 import * as T from "./vendor/three.module.min.js";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { animatePulse, pulse, tip } from "./pulse.js";
+import { weapons } from "./arsenal.js";
+import { animatePulse, pulse } from "./pulse.js";
 
 // The off-hand braces the crystal housing. Build both gauntlets as one mesh
 // in prop space, with a continuous cuff from each palm past the view edge.
-function gauntlets() {
+function gauntlets(single) {
   const parts = [],
     axis = new T.Vector3(0, 1, 0);
   const hide = 0x54352e,
@@ -54,21 +55,24 @@ function gauntlets() {
     for (let i = 0.54; i < 0.9; i += 0.11)
       band(i, i + 0.073, 0.058 + i * 0.05, 0.054 + i * 0.05, seam);
   }
-  sleeve([-0.088, -0.114, -0.214], [-0.51, -0.34, 0.066]);
-  sleeve([0.056, -0.115, 0.04], [0.24, -0.31, 0.25]);
-  pad(-0.06, -0.092, -0.231, 0.066, 0.058, 0.085, hide);
-  pad(-0.085, -0.085, -0.223, 0.049, 0.047, 0.066, seam);
-  for (let i = 0; i < 4; i++) {
-    const z = -0.28 + i * 0.031;
-    pad(-0.047, -0.127, z, 0.058, 0.029, 0.017, hide, -0.26);
-    pad(-0.108, -0.094, z, 0.026, 0.025, 0.014, steel);
-    pad(0.012, -0.142, z, 0.041, 0.018, 0.015, seam, 0.34);
+  if (!single) {
+    sleeve([-0.088, -0.114, -0.214], [-0.51, -0.34, 0.066]);
+
+    pad(-0.06, -0.092, -0.231, 0.066, 0.058, 0.085, hide);
+    pad(-0.085, -0.085, -0.223, 0.049, 0.047, 0.066, seam);
+    for (let i = 0; i < 4; i++) {
+      const z = -0.28 + i * 0.031;
+      pad(-0.047, -0.127, z, 0.058, 0.029, 0.017, hide, -0.26);
+      pad(-0.108, -0.094, z, 0.026, 0.025, 0.014, steel);
+      pad(0.012, -0.142, z, 0.041, 0.018, 0.015, seam, 0.34);
+    }
+    // Raised thumb and overlapping knuckle plates.
+    pad(-0.105, -0.049, -0.214, 0.027, 0.056, 0.028, hide, -0.33);
+    pad(-0.093, -0.011, -0.246, 0.026, 0.027, 0.055, hide);
+    pad(-0.109, -0.004, -0.26, 0.013, 0.022, 0.029, steel);
+    pad(-0.118, -0.002, -0.26, 0.006, 0.012, 0.014, brass);
   }
-  // Raised thumb and overlapping knuckle plates.
-  pad(-0.105, -0.049, -0.214, 0.027, 0.056, 0.028, hide, -0.33);
-  pad(-0.093, -0.011, -0.246, 0.026, 0.027, 0.055, hide);
-  pad(-0.109, -0.004, -0.26, 0.013, 0.022, 0.029, steel);
-  pad(-0.118, -0.002, -0.26, 0.006, 0.012, 0.014, brass);
+  sleeve([0.056, -0.115, 0.04], [0.24, -0.31, 0.25]);
   pad(0.038, -0.096, 0.022, 0.063, 0.072, 0.057, hide);
   pad(0.006, -0.083, 0.052, 0.059, 0.029, 0.031, seam, -0.37);
   for (let i = 0; i < 4; i++) {
@@ -91,9 +95,13 @@ function gauntlets() {
 export function firstPerson(camera, renderer) {
   const scene = new T.Scene(),
     lens = new T.PerspectiveCamera();
-  const grip = new T.Group(),
-    prop = pulse();
-  prop.add(gauntlets());
+  const grip = new T.Group();
+  const props = weapons.map((_, id) => pulse(id));
+  const gloves = [gauntlets(false), gauntlets(true)];
+  let prop = props[0],
+    selected = 0,
+    lift = 0;
+  prop.add(gloves[0]);
   grip.add(prop);
   const key = new T.DirectionalLight(0xffe2b9, 2.7);
   key.position.set(-3, 4, 2);
@@ -106,10 +114,19 @@ export function firstPerson(camera, renderer) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   return {
     origin(out) {
-      prop.localToWorld(out.set(0, 0, tip));
+      prop.localToWorld(out.set(0, 0, weapons[selected].tip));
       return camera.localToWorld(out);
     },
-    update(t, dt, m, age) {
+    equip(id) {
+      if (selected === id) return;
+      grip.remove(prop);
+      selected = id;
+      prop = props[id];
+      prop.add(gloves[id === 1 ? 1 : 0]);
+      grip.add(prop);
+      flare.color.setHex(weapons[id].color);
+    },
+    update(t, dt, m, age, reload) {
       lens.projectionMatrix.copy(camera.projectionMatrix);
       const narrow = T.MathUtils.clamp((1.1 - camera.aspect) * 1.45, 0, 1);
       const amount = reduced.matches ? 0.2 : 1;
@@ -136,6 +153,16 @@ export function firstPerson(camera, renderer) {
         0.222 - narrow * 0.144 + amount * 0.042 * m.turn,
         -0.045 + 0.031 * swing + amount * (0.083 * m.lean - 0.051 * m.turn),
       );
+      // Keep the center clear. Firing immediately brings the prop back down.
+      const running = m.sprint && !reload && age > 190;
+      lift = age < 110 ? 0 : T.MathUtils.damp(lift, running ? 1 : 0, 13, dt);
+      const raise = lift * (reduced.matches ? 0.38 : 1);
+      const dip = Math.sin(Math.PI * reload) * amount;
+      grip.position.x += raise * (0.054 - 0.026 * narrow);
+      grip.position.y += 0.026 * raise - 0.098 * dip;
+      grip.rotation.x += raise * 0.96 - 0.28 * dip;
+      grip.rotation.y -= raise * 0.39;
+      grip.rotation.z += 0.29 * raise + 0.57 * dip;
       animatePulse(prop, age, dt);
       prop.rotation.x = Math.max(0, 1 - age / 108) ** 2 * 0.052 * amount;
       flare.intensity = 0.026 + 0.54 * Math.max(0, 1 - age / 95);

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { clips, bankLength } from "./dist/client/clips.js";
 import { encounters } from "./dist/client/effects.js";
-import { pulse, automatic, animatePulse } from "./dist/client/pulse.js";
+import { Loadout } from "./dist/client/arsenal.js";
+import { pulse, animatePulse } from "./dist/client/pulse.js";
 import { clearPath } from "./dist/client/siege.js";
 
 const file = fs.readFileSync("dist/client/keep/storm.wav");
@@ -83,14 +84,14 @@ animatePulse(desktop, 130, 0.016);
 assert(!desktop.getObjectByName("spark").visible);
 assert.equal(desktop.position.z, 0);
 for (const fps of [30, 60, 72, 90, 120]) {
-  const allow = automatic();
+  const loadout = new Loadout();
   let n = 0;
   for (let frame = 0; frame < fps; frame++)
-    if (allow((frame * 1000) / fps)) n++;
+    if (loadout.shoot((frame * 1000) / fps)) n++;
   assert(n >= 8 && n <= 10, String(fps) + " Hz");
-  assert(allow(4200));
-  assert(!allow(4200));
+  assert(loadout.shoot(4200));
+  assert(!loadout.shoot(4200));
 }
 console.log(
-  "Passed eight audio clips, warning, dodge, attack, immunity, crowd, walls, shared model and automatic fire at 30–120 Hz",
+  "Passed twelve audio clips, warning, dodge, attack, immunity, crowd, walls, shared model and automatic fire at 30–120 Hz",
 );

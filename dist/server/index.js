@@ -98,7 +98,7 @@ function buildWing(plan) {
 const chambers = buildWing(chamberPlan);
 // An old open tab must never join a different map with mismatched enemy IDs.
 const mapVersion =
-  "north-1-" +
+  "hunt-2-" +
   Array.from(JSON.stringify(chamberPlan))
     .reduce(
       (hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0,
@@ -159,13 +159,65 @@ const spawns = [
   [22, -54],
   ...chambers.flatMap((room) => room.enemies),
 ];
+// The server chooses a fixed landing spot. Sparse updates still follow the
+// same arc because positions are evaluated against the room clock.
+const hunters = new Set([1, 7, 14, 21, 26, 30]);
+const windup = 620,
+  flight = 690;
+function leapPose(leap, now) {
+  const u = Math.max(0, Math.min(1, (now - leap.start - windup) / flight));
+  return {
+    x: leap.x + (leap.tx - leap.x) * u,
+    z: leap.z + (leap.tz - leap.z) * u,
+    y: 5.8 * u * (1 - u),
+    crouch:
+      Math.max(0, Math.min(1, (now - leap.start) / windup)) *
+      Math.max(0, 1 - 5 * u),
+  };
+}
+function pounce(m, target, d, now) {
+  if (m.leap) {
+    const { x, y, z } = leapPose(m.leap, now);
+    m.x = x;
+    m.y = y;
+    m.z = z;
+    if (now >= m.leap.start + windup + flight) {
+      m.landed = now;
+      m.readyAt = now + 3100;
+      m.leap = null;
+    }
+    return true;
+  }
+  if (!target || d < 2.6 || d > 8 || now < m.readyAt) return false;
+  // Sweep the entire path at body width, including the destination.
+  const n = Math.ceil(d * 8);
+  for (let i = 1; i <= n; i++) {
+    if (
+      solid(
+        m.x + ((target.x - m.x) * i) / n,
+        m.z + ((target.z - m.z) * i) / n,
+        0.47,
+      )
+    )
+      return false;
+  }
+  m.yaw = Math.atan2(target.x - m.x, target.z - m.z);
+  m.leap = { start: now, x: m.x, z: m.z, tx: target.x, tz: target.z };
+  return true;
+}
 function fresh(now) {
   return {
     round: now,
     mapVersion,
     seals: chambers.map(() => false),
     time: now,
-    enemies: spawns.map(([x, z]) => ({ x, z, hp: 2, yaw: 0 })),
+    enemies: spawns.map(([x, z], i) => ({
+      x,
+      z,
+      hp: 2,
+      yaw: 0,
+      ...(hunters.has(i) ? { hunter: true, y: 0, readyAt: 0 } : {}),
+    })),
     shots: [],
   };
 }
@@ -239,7 +291,7 @@ function advance(game, players, now) {
   );
   const awake = new Set(active);
   game.enemies.forEach((m, i) => {
-    if (!awake.has(m)) return;
+    if (!awake.has(m) && !(m.hp && m.leap)) return;
     let d = 16,
       target;
     for (const p of players) {
@@ -249,6 +301,7 @@ function advance(game, players, now) {
         d = len;
       }
     }
+    if (m.hunter && pounce(m, target, d, now)) return;
     if (!target) {
       const [x, z] = spawns[i];
       target = {
@@ -264,7 +317,7 @@ function advance(game, players, now) {
     let dx = speed * Math.sin(m.yaw),
       dz = speed * Math.cos(m.yaw);
     for (const b of active) {
-      if (m === b || !b.hp) continue;
+      if (m === b || !b.hp || b.leap) continue;
       const dist = Math.hypot(b.x - m.x, b.z - m.z);
       if (dist < 1.02 && dist > 0.0001) {
         dx += ((m.x - b.x) * dt * (1.02 - dist)) / dist;
@@ -284,8 +337,12 @@ function strike(game, hit, player, now) {
     !clearPath(player, enemy)
   )
     return false;
-  enemy.hp--;
-  game.shots.push([player.slot, hit.id, now]);
+  enemy.hp = Math.max(0, enemy.hp - (hit.weapon === 1 ? 2 : 1));
+  if (!enemy.hp && enemy.hunter) {
+    enemy.leap = null;
+    enemy.y = 0;
+  }
+  game.shots.push([player.slot, hit.id, now, hit.weapon ?? 0]);
   if (game.shots.length > 8) game.shots.shift();
   return true;
 }
@@ -319,7 +376,13 @@ async function validate(body) {
     !Number.isSafeInteger(seq) ||
     seq < 1 ||
     !Array.isArray(pose) ||
-    pose.length !== 12 ||
+    !(
+      pose.length === 12 ||
+      (castle &&
+        pose.length === 14 &&
+        [0, 1, 2].includes(pose[12]) &&
+        [0, 1].includes(pose[13]))
+    ) ||
     !pose.every(
       (n, i) =>
         Number.isFinite(n) &&
@@ -331,6 +394,8 @@ async function validate(body) {
         (action === "restart" ||
           (action &&
             Number.isSafeInteger(action.round) &&
+            (action.weapon === undefined ||
+              [0, 1, 2].includes(action.weapon)) &&
             Number.isInteger(action.id) &&
             action.id >= 0 &&
             action.id < spawns.length))) ||

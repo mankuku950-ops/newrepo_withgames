@@ -1,12 +1,31 @@
 import * as T from "./vendor/three.module.min.js";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
 
-// A fantasy automatic with a revolving halo and luminous crystal core.
+import { weapons } from "./arsenal.js";
+
 // All characters share the same geometry and materials.
-let template;
-export const tip = -0.57;
-export function pulse() {
-  if (template) return template.clone();
+const templates = [];
+const models = [];
+export async function loadBlasters(loader) {
+  await Promise.all(
+    ["moon", "ember"].map(async (file, i) => {
+      const { scene } = await loader.loadAsync("./keep/" + file + ".glb");
+      scene.scale.setScalar(i ? 0.795 : 0.84);
+      scene.position.set(0, i ? -0.052 : -0.022, i ? -0.287 : -0.087);
+      scene.traverse((m) => {
+        if (m.isMesh) {
+          m.material.metalness = 0.21;
+          m.material.roughness = 0.47;
+          m.material.color.setHex(i ? 0xffb585 : 0xe8ccff);
+        }
+      });
+      models[i + 1] = scene;
+    }),
+  );
+}
+export function pulse(id = 0) {
+  if (templates[id]) return templates[id].clone();
+  const { color, tip, name } = weapons[id];
   const shell = [],
     glow = [],
     halo = [];
@@ -37,132 +56,165 @@ export function pulse() {
       z,
     );
   }
-  prism(shell, iron, 0.079, 0.31, -0.115, 8);
-  box(shell, dark, 0, -0.066, 0, 0.065, 0.16, 0.083, -0.21);
-  box(shell, iron, 0, -0.097, -0.156, 0.09, 0.14, 0.114, 0.14);
-  box(shell, gold, 0, -0.16, -0.165, 0.096, 0.016, 0.12);
-  // Enamel saddle with stepped brass edges and a row of inlaid diamonds.
-  box(shell, dark, 0, 0.071, -0.09, 0.086, 0.019, 0.239);
-  for (const s of [-1, 1]) {
-    box(shell, gold, s * 0.038, 0.081, -0.09, 0.006, 0.008, 0.242);
-    box(shell, silver, s * 0.027, 0.081, -0.09, 0.002, 0.004, 0.232);
-    for (let i = 0; i < 8; i++)
-      box(
-        shell,
-        i % 2 ? dark : iron,
-        s * 0.056,
-        0.055,
-        0.01 - i * 0.029,
-        0.014,
-        0.012,
-        0.022,
-      );
-  }
-  for (let i = 0; i < 6; i++) {
-    const z = -0.002 - i * 0.034;
-    add(
-      shell,
-      new T.BoxGeometry(0.024, 0.004, 0.024).rotateY(Math.PI / 4),
-      gold,
-      0,
-      0.082,
-      z,
-    );
+  if (id) {
+    // A rotating magic seal on the rear face of the Kenney blasters.
+    const z = id === 1 ? 0.052 : 0.063;
+    const r = id === 1 ? 0.032 : 0.043;
+    prism(shell, dark, r, 0.017, z, 12);
+    add(shell, new T.TorusGeometry(r, 0.004, 6, 24), gold, 0, 0, z + 0.008);
     add(
       glow,
-      new T.BoxGeometry(0.016, 0.004, 0.016).rotateY(Math.PI / 4),
-      i === 0 ? 0xffbe63 : ice,
-      0,
-      0.085,
-      z,
-    );
-  }
-  // A rotating astrolabe on the back of the Stormcoil.
-  prism(shell, dark, 0.083, 0.022, 0.036, 12);
-  prism(shell, gold, 0.084, 0.005, 0.043, 12);
-  prism(shell, iron, 0.071, 0.01, 0.05, 12);
-  prism(shell, dark, 0.061, 0.01, 0.055, 24);
-  for (const r of [0.075, 0.061, 0.035])
-    add(
-      shell,
-      new T.TorusGeometry(r, 0.003, 6, 36),
-      gold,
+      new T.TorusGeometry(
+        r * 0.72,
+        0.002,
+        6,
+        24,
+        id === 1 ? 4.5 : Math.PI * 2,
+      ).rotateZ(0.93),
+      color,
       0,
       0,
-      r > 0.07 ? 0.047 : 0.06,
+      z + 0.01,
     );
-  add(glow, new T.TorusGeometry(0.031, 0.0016, 5, 36), ice, 0, 0, 0.061);
-  for (let i = 0; i < 24; i++) {
-    const a = (i * Math.PI) / 12;
-    add(
-      i % 3 ? shell : glow,
-      new T.BoxGeometry(0.004, i % 3 ? 0.009 : 0.016, 0.004).rotateZ(a),
-      i % 3 ? gold : ice,
-      -Math.sin(a) * 0.048,
-      Math.cos(a) * 0.048,
-      0.061,
-    );
-    if (i % 3 === 0)
+    for (let i = 0; i < (id === 1 ? 2 : 4); i++)
+      add(
+        halo,
+        new T.OctahedronGeometry(1)
+          .scale(0.006, r * 0.57, 0.006)
+          .rotateZ((i * Math.PI) / 4),
+        i % 2 ? color : 0xfff6db,
+        0,
+        0,
+        z + 0.012,
+      );
+  } else {
+    prism(shell, iron, 0.079, 0.31, -0.115, 8);
+    box(shell, dark, 0, -0.066, 0, 0.065, 0.16, 0.083, -0.21);
+    box(shell, iron, 0, -0.097, -0.156, 0.09, 0.14, 0.114, 0.14);
+    box(shell, gold, 0, -0.16, -0.165, 0.096, 0.016, 0.12);
+    // Enamel saddle with stepped brass edges and a row of inlaid diamonds.
+    box(shell, dark, 0, 0.071, -0.09, 0.086, 0.019, 0.239);
+    for (const s of [-1, 1]) {
+      box(shell, gold, s * 0.038, 0.081, -0.09, 0.006, 0.008, 0.242);
+      box(shell, silver, s * 0.027, 0.081, -0.09, 0.002, 0.004, 0.232);
+      for (let i = 0; i < 8; i++)
+        box(
+          shell,
+          i % 2 ? dark : iron,
+          s * 0.056,
+          0.055,
+          0.01 - i * 0.029,
+          0.014,
+          0.012,
+          0.022,
+        );
+    }
+    for (let i = 0; i < 6; i++) {
+      const z = -0.002 - i * 0.034;
       add(
         shell,
-        new T.CylinderGeometry(0.004, 0.004, 0.005, 6).rotateX(1.571),
-        silver,
-        -Math.sin(a) * 0.068,
-        Math.cos(a) * 0.068,
-        0.056,
-      );
-  }
-  for (let i = 0; i < 4; i++)
-    add(
-      halo,
-      new T.OctahedronGeometry(1)
-        .scale(0.008, 0.028, 0.009)
-        .rotateZ((i * Math.PI) / 4),
-      i % 2 ? 0x239bc3 : ice,
-      0,
-      0,
-      0.063,
-    );
-  add(glow, new T.IcosahedronGeometry(0.009), 0xffffff, 0, 0, 0.069);
-  for (const s of [-1, 1]) {
-    box(shell, dark, s * 0.068, 0, -0.11, 0.022, 0.071, 0.236);
-    box(shell, gold, s * 0.079, 0.028, -0.12, 0.009, 0.011, 0.217);
-    for (let i = 0; i < 5; i++)
-      box(
-        glow,
-        i === 0 ? 0xff993c : ice,
-        s * 0.081,
+        new T.BoxGeometry(0.024, 0.004, 0.024).rotateY(Math.PI / 4),
+        gold,
         0,
-        -0.047 - i * 0.032,
-        0.005,
-        0.031,
-        0.013,
-        -0.28,
+        0.082,
+        z,
       );
-    box(shell, iron, s * 0.054, 0, -0.407, 0.027, 0.05, 0.25);
-    box(glow, ice, s * 0.069, 0, -0.399, 0.005, 0.009, 0.206);
-  }
-  for (let i = 0; i < 6; i++) {
-    const z = -0.327 - 0.026 * i;
-    add(shell, new T.TorusGeometry(0.051, 0.004, 6, 20), gold, 0, 0, z);
-  }
-  prism(glow, 0x24bcd6, 0.041, 0.28, -0.401);
-  for (const z of [-0.237, -0.302, -0.49, -0.536]) {
-    prism(shell, dark, 0.078, 0.031, z);
-    prism(shell, gold, 0.08, 0.009, z - 0.007);
-    add(glow, new T.TorusGeometry(0.071, 0.004, 5, 16), ice, 0, 0, z - 0.017);
-  }
-  for (let j = 0; j < 8; j++) {
-    const a = (j * Math.PI) / 4;
-    const tooth = new T.BoxGeometry(0.019, 0.014, 0.116).rotateZ(a);
-    add(
-      halo,
-      tooth,
-      j % 2 ? 0xc48741 : 0x41bcd8,
-      -0.075 * Math.sin(a),
-      0.075 * Math.cos(a),
-      -0.397,
-    );
+      add(
+        glow,
+        new T.BoxGeometry(0.016, 0.004, 0.016).rotateY(Math.PI / 4),
+        i === 0 ? 0xffbe63 : ice,
+        0,
+        0.085,
+        z,
+      );
+    }
+    // A rotating astrolabe on the back of the Stormcoil.
+    prism(shell, dark, 0.083, 0.022, 0.036, 12);
+    prism(shell, gold, 0.084, 0.005, 0.043, 12);
+    prism(shell, iron, 0.071, 0.01, 0.05, 12);
+    prism(shell, dark, 0.061, 0.01, 0.055, 24);
+    for (const r of [0.075, 0.061, 0.035])
+      add(
+        shell,
+        new T.TorusGeometry(r, 0.003, 6, 36),
+        gold,
+        0,
+        0,
+        r > 0.07 ? 0.047 : 0.06,
+      );
+    add(glow, new T.TorusGeometry(0.031, 0.0016, 5, 36), ice, 0, 0, 0.061);
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12;
+      add(
+        i % 3 ? shell : glow,
+        new T.BoxGeometry(0.004, i % 3 ? 0.009 : 0.016, 0.004).rotateZ(a),
+        i % 3 ? gold : ice,
+        -Math.sin(a) * 0.048,
+        Math.cos(a) * 0.048,
+        0.061,
+      );
+      if (i % 3 === 0)
+        add(
+          shell,
+          new T.CylinderGeometry(0.004, 0.004, 0.005, 6).rotateX(1.571),
+          silver,
+          -Math.sin(a) * 0.068,
+          Math.cos(a) * 0.068,
+          0.056,
+        );
+    }
+    for (let i = 0; i < 4; i++)
+      add(
+        halo,
+        new T.OctahedronGeometry(1)
+          .scale(0.008, 0.028, 0.009)
+          .rotateZ((i * Math.PI) / 4),
+        i % 2 ? 0x239bc3 : ice,
+        0,
+        0,
+        0.063,
+      );
+    add(glow, new T.IcosahedronGeometry(0.009), 0xffffff, 0, 0, 0.069);
+    for (const s of [-1, 1]) {
+      box(shell, dark, s * 0.068, 0, -0.11, 0.022, 0.071, 0.236);
+      box(shell, gold, s * 0.079, 0.028, -0.12, 0.009, 0.011, 0.217);
+      for (let i = 0; i < 5; i++)
+        box(
+          glow,
+          i === 0 ? 0xff993c : ice,
+          s * 0.081,
+          0,
+          -0.047 - i * 0.032,
+          0.005,
+          0.031,
+          0.013,
+          -0.28,
+        );
+      box(shell, iron, s * 0.054, 0, -0.407, 0.027, 0.05, 0.25);
+      box(glow, ice, s * 0.069, 0, -0.399, 0.005, 0.009, 0.206);
+    }
+    for (let i = 0; i < 6; i++) {
+      const z = -0.327 - 0.026 * i;
+      add(shell, new T.TorusGeometry(0.051, 0.004, 6, 20), gold, 0, 0, z);
+    }
+    prism(glow, 0x24bcd6, 0.041, 0.28, -0.401);
+    for (const z of [-0.237, -0.302, -0.49, -0.536]) {
+      prism(shell, dark, 0.078, 0.031, z);
+      prism(shell, gold, 0.08, 0.009, z - 0.007);
+      add(glow, new T.TorusGeometry(0.071, 0.004, 5, 16), ice, 0, 0, z - 0.017);
+    }
+    for (let j = 0; j < 8; j++) {
+      const a = (j * Math.PI) / 4;
+      const tooth = new T.BoxGeometry(0.019, 0.014, 0.116).rotateZ(a);
+      add(
+        halo,
+        tooth,
+        j % 2 ? 0xc48741 : 0x41bcd8,
+        -0.075 * Math.sin(a),
+        0.075 * Math.cos(a),
+        -0.397,
+      );
+    }
   }
   const solid = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -171,8 +223,9 @@ export function pulse() {
     emissive: 0x090b10,
   });
   const light = new T.MeshBasicMaterial({ vertexColors: true });
-  template = new T.Group();
-  template.name = "Stormcoil";
+  const template = new T.Group();
+  template.name = name;
+  templates[id] = template;
   const body = new T.Mesh(mergeGeometries(shell), solid);
   const inset = new T.Mesh(mergeGeometries(glow), light);
   const rotor = new T.Mesh(mergeGeometries(halo), light);
@@ -180,7 +233,7 @@ export function pulse() {
   const spark = new T.Mesh(
     new T.OctahedronGeometry(1),
     new T.MeshBasicMaterial({
-      color: 0xbffffa,
+      color,
       transparent: true,
       opacity: 0.77,
       blending: T.AdditiveBlending,
@@ -191,6 +244,7 @@ export function pulse() {
   spark.position.z = tip - 0.07;
   spark.visible = false;
   template.add(body, inset, rotor, spark);
+  if (models[id]) template.add(models[id]);
   return template.clone();
 }
 
@@ -202,13 +256,4 @@ export function animatePulse(model, age, dt) {
   model.getObjectByName("halo").rotation.z += dt * (0.55 + 12 * power);
   // Only the prop moves. The XR camera and controller pose stay fixed.
   model.position.z = power * power * 0.026;
-}
-
-export function automatic() {
-  let next = 0;
-  return (time) => {
-    if (time < next) return false;
-    next = time + 108;
-    return true;
-  };
 }

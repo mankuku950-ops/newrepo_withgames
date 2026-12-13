@@ -1,19 +1,33 @@
 import { firstPerson } from "./hands.js";
-import { impacts } from "./impacts.js";
+import { hunter, warning } from "./hunter.js";
+import { Loadout, weapons } from "./arsenal.js";
+import { pickups } from "./pickups.js";
+import { impacts, blood } from "./impacts.js";
 import { landing, chambers } from "./chambers.js";
 import * as T from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 import { walker } from "./walkers.js";
 
 import { fortress } from "./fortress.js";
-import { fresh, advance, strike, clearPath, zone } from "./siege.js";
+import { fresh, advance, strike, clearPath, zone, leapPose } from "./siege.js";
 import { effects, encounters } from "./effects.js";
-import { pulse, animatePulse, tip, automatic } from "./pulse.js";
+import { pulse, animatePulse, loadBlasters } from "./pulse.js";
 
-export function night(scene, camera, rig, controllers, renderer) {
+export async function night(scene, camera, rig, controllers, renderer) {
   const audio = effects(),
     encounter = encounters(audio.play, clearPath);
-  const cadence = automatic();
+  const loader = new GLTFLoader();
+  await loadBlasters(loader);
+  const pack = new Loadout(),
+    stations = pickups(scene),
+    spray = blood(scene);
+  const ammo = document.querySelector("#ammo"),
+    ammoName = document.querySelector("#weaponName"),
+    rounds = document.querySelector("#rounds"),
+    capacity = document.querySelector("#capacity"),
+    info = document.querySelector("#ammoInfo"),
+    swapButton = document.querySelector("#swap");
+  ammo.hidden = false;
   const surfaces = [],
     sparks = impacts(scene);
   const cross = document.querySelector("#cross"),
@@ -23,7 +37,11 @@ export function night(scene, camera, rig, controllers, renderer) {
   const eye = new T.Vector3(),
     hands = firstPerson(camera, renderer),
     right = new T.Group(),
-    heldModel = pulse();
+    heldModels = weapons.map((_, i) => pulse(i));
+  let lastMotion;
+  let heldModel = heldModels[0],
+    syncTime = performance.now(),
+    previousReload = 0;
   right.add(heldModel);
   const panel = document.createElement("canvas");
   panel.width = 512;
@@ -73,11 +91,16 @@ export function night(scene, camera, rig, controllers, renderer) {
     );
     marker.position.y = 2.04;
     node.add(marker);
-    return { node, marker, hp: 2 };
+    return {
+      node,
+      marker,
+      disk,
+      warn: m.hunter ? warning(scene) : null,
+      hp: 2,
+    };
   });
-  const loader = new GLTFLoader();
   Promise.all(
-    ["realistic-zombie-man", "zombie-woman-character"].map((name) =>
+    ["realistic-zombie-man", "zombie-woman-character", "hunter"].map((name) =>
       loader.loadAsync("./keep/" + name + ".glb"),
     ),
   )
@@ -105,8 +128,34 @@ export function night(scene, camera, rig, controllers, renderer) {
   });
   let beamIndex = 0;
   const axis = new T.Vector3(0, 1, 0);
-  function trace(a, b) {
+  function equip() {
+    hands.equip(pack.current);
+    right.remove(heldModel);
+    heldModel = heldModels[pack.current];
+    right.add(heldModel);
+    firedAt = -Infinity;
+    ammo.style.setProperty("--glow", "#" + pack.weapon.color.toString(16));
+    ammoName.textContent = pack.weapon.name;
+    capacity.textContent = "/ " + pack.weapon.size;
+    swapButton.hidden = pack.owned.size < 2;
+    lastText = "";
+  }
+  function swap(id) {
+    if (id === undefined ? pack.cycle() : pack.select(id)) {
+      equip();
+      if (notice.endsWith("EQUIPPED")) noticeUntil = 0;
+      audio.play("chime", null, 0.26, 1.24);
+    }
+  }
+  function reload() {
+    pack.reload(performance.now());
+  }
+  swapButton.onclick = () => swap();
+  document.querySelector("#reload").onclick = reload;
+  equip();
+  function trace(a, b, weapon = 0) {
     const line = beams[beamIndex++ % beams.length];
+    line.material.color.setHex(weapons[weapon].color);
     line.position.lerpVectors(a, b, 0.5);
     line.scale.set(1, a.distanceTo(b), 1);
     line.quaternion.setFromUnitVectors(axis, b.clone().sub(a).normalize());
@@ -118,11 +167,17 @@ export function night(scene, camera, rig, controllers, renderer) {
     if (state?.enemies?.length !== group.length) return;
     const first = game.round !== state.round;
     if (first) {
-      encounter.reset();
+      encounter.reset(state.enemies);
+      spray.clear();
+      pack.reset();
+      equip();
       // A late join is a snapshot, not a burst of old defeat sounds.
       group.forEach((e, i) => {
         const m = state.enemies[i];
         e.hp = m.hp;
+        e.warn?.(null);
+        e.warned = m.leap?.start;
+        e.contact = null;
         e.expire = m.hp ? 0 : -1;
         e.node.visible = !!m.hp;
         e.node.position.set(m.x, 0, m.z);
@@ -131,17 +186,19 @@ export function night(scene, camera, rig, controllers, renderer) {
       invincible = noticeUntil = lastSeals = 0;
       lastShot = state.time;
     }
+    syncTime = performance.now();
     game = state;
     party = players;
-    for (const [slot, id, time] of game.shots) {
+    for (const [slot, id, time, weapon = 0] of game.shots) {
       const p = players.find((p) => p.slot === slot);
       if (time > lastShot && p && !p.me) {
         const from = { x: p.pose[0], z: p.pose[2] };
         if (Math.hypot(eye.x - from.x, eye.z - from.z) < 24)
-          audio.play("pulse", from, 0.32);
+          audio.play("pulse", from, 0.32, weapons[weapon].pitch);
         trace(
           new T.Vector3(...p.pose.slice(0, 3)).add(new T.Vector3(0, -0.32, 0)),
           group[id].node.position.clone().add(new T.Vector3(0, 1, 0)),
+          weapon,
         );
       }
       lastShot = Math.max(lastShot, time);
@@ -162,17 +219,18 @@ export function night(scene, camera, rig, controllers, renderer) {
       return;
     }
     const now = performance.now();
-    if (!cadence(now)) return;
+    if (!pack.shoot(now)) return;
     firedAt = now;
-    audio.play("pulse", null, 0.53);
+    audio.play("pulse", null, 0.53, pack.weapon.pitch);
     let assisted = false,
       dist = 38,
       id = -1;
     for (const [i, e] of group.entries()) {
       if (!game.enemies[i].hp || !e.node.visible) continue;
       const v = e.node.position;
-      bounds.min.set(v.x - 0.48, 0, v.z - 0.48);
-      bounds.max.set(v.x + 0.48, 1.96, v.z + 0.48);
+      const radius = e.warn ? 0.72 : 0.48;
+      bounds.min.set(v.x - radius, v.y, v.z - radius);
+      bounds.max.set(v.x + radius, v.y + (e.warn ? 2.15 : 1.96), v.z + radius);
       if (
         ray.ray.intersectBox(bounds, impact) &&
         clearPath(ray.ray.origin, v)
@@ -190,7 +248,7 @@ export function night(scene, camera, rig, controllers, renderer) {
       group.forEach((e, i) => {
         if (!game.enemies[i].hp || !e.node.visible) return;
         target.copy(e.node.position);
-        target.y = 1.15;
+        target.y += 1.15;
         const delta = target.clone().sub(ray.ray.origin),
           d = delta.length(),
           dot = delta.normalize().dot(ray.ray.direction);
@@ -205,14 +263,19 @@ export function night(scene, camera, rig, controllers, renderer) {
     const vr = renderer.xr.isPresenting;
     const from = new T.Vector3(),
       end = new T.Vector3();
-    if (vr) from.copy(ray.ray.origin).addScaledVector(ray.ray.direction, -tip);
+    if (vr)
+      from
+        .copy(ray.ray.origin)
+        .addScaledVector(ray.ray.direction, -pack.weapon.tip);
     else {
+      // Compute the trail after lowering the sprint pose.
+      if (lastMotion) hands.update(now, 0, lastMotion, 0, 0);
       hands.origin(from);
       cross.animate([{ scale: "1.48" }, { scale: "1" }], 105);
     }
     if (assisted) {
       end.copy(group[id].node.position);
-      end.y = 1.15;
+      end.y += 1.15;
     } else ray.ray.at(dist, end);
     // A missed pulse stops on masonry instead of travelling through the wall.
     if (id < 0) {
@@ -222,14 +285,15 @@ export function night(scene, camera, rig, controllers, renderer) {
         sparks.burst(end, false);
       }
     }
-    trace(from, end);
+    trace(from, end, pack.current);
     if (id >= 0) {
-      sparks.burst(end, true);
+      group[id].contact = { at: end, time: now };
       if (!vr) {
         const screen = end.clone().project(camera);
         marker.style.left = 50 + screen.x * 50 + "%";
         marker.style.top = 50 - screen.y * 50 + "%";
-        marker.style.color = game.enemies[id].hp === 1 ? "#ffb34f" : "#fff";
+        marker.style.color =
+          game.enemies[id].hp === 1 || pack.current === 1 ? "#ffb34f" : "#fff";
         marker.animate(
           [
             { opacity: 1, scale: "1.4" },
@@ -238,16 +302,15 @@ export function night(scene, camera, rig, controllers, renderer) {
           205,
         );
       }
-      const action = { id, round: game.round };
+      const action = { id, round: game.round, weapon: pack.current };
       if (!room.send(action)) strike(game, action, eye, Date.now());
       group[id].flash = performance.now() + 140;
     }
   }
   function step(t, dt, room, motion) {
     const vr = renderer.xr.isPresenting;
-    const age = performance.now() - firedAt;
-    if (vr) animatePulse(heldModel, age, dt);
-    else hands.update(t, dt, motion, age);
+    const now = performance.now();
+    lastMotion = motion;
     sparks.step(dt);
     if (vr) {
       const c =
@@ -256,6 +319,22 @@ export function night(scene, camera, rig, controllers, renderer) {
       eye.setFromMatrixPosition(renderer.xr.getCamera().matrixWorld);
     } else camera.getWorldPosition(eye);
 
+    if (ready && count() && pack.collect(eye.x, eye.z)) {
+      equip();
+      audio.play("chime", null, 0.5);
+      notice = pack.weapon.name.toUpperCase() + "  ·  EQUIPPED";
+      noticeUntil = t + 1450;
+    }
+    stations(eye, t, dt, pack.owned);
+    pack.update(now);
+    if (pack.until && !previousReload) audio.play("reload", null, 0.29);
+    previousReload = pack.until;
+    const progress = pack.until
+      ? 1 - (pack.until - now) / pack.weapon.reload
+      : 0;
+    if (vr) animatePulse(heldModel, now - firedAt, dt);
+    else hands.update(t, dt, motion, now - firedAt, progress);
+    spray.step(dt);
     audio.listen(t, eye, vr ? renderer.xr.getCamera() : camera);
     for (const beam of beams)
       if (beam.visible) {
@@ -273,16 +352,34 @@ export function night(scene, camera, rig, controllers, renderer) {
       noticeUntil = t + 2300;
     }
     lastSeals = found;
+    const roomTime =
+      game.time + (room.active ? Math.min(220, now - syncTime) : 0);
     for (const [i, e] of group.entries()) {
       const m = game.enemies[i],
         node = e.node;
+      const pose = m.leap ? leapPose(m.leap, roomTime) : m;
+      if (e.warn) {
+        e.warn(m.leap, t);
+        if (m.leap && e.warned !== m.leap.start) {
+          e.warned = m.leap.start;
+          audio.play("lunge", m, 0.91, 0.69);
+        }
+      }
       if (e.hp !== m.hp) {
         if (
           m.hp < e.hp &&
-          Math.hypot(eye.x - m.x, eye.z - m.z) < 24 &&
+          Math.hypot(eye.x - m.x, eye.z - m.z) < 39 &&
           clearPath(eye, m)
-        )
-          audio.play(m.hp ? "hit" : "fall", m, m.hp ? 0.46 : 0.64);
+        ) {
+          const local = e.contact && now - e.contact.time < 900;
+          const point = local
+            ? e.contact.at
+            : node.position.clone().add(new T.Vector3(0, 1.28, 0));
+          spray.burst(point, !m.hp);
+          e.contact = null;
+          audio.play(i % 2 ? "shriek" : "roar", m, 0.78, m.hp ? 1.11 : 0.88);
+          audio.play(m.hp ? "hit" : "fall", m, 0.31);
+        }
         if (!m.hp) {
           e.expire = t + 1500;
         } else if (!e.hp) {
@@ -299,13 +396,21 @@ export function night(scene, camera, rig, controllers, renderer) {
       e.marker.material.color.setHex(
         e.flash > performance.now()
           ? 0xffffff
-          : m.hp === 1
-            ? 0xffa136
-            : 0xff2646,
+          : m.hunter
+            ? 0xe479ff
+            : m.hp === 1
+              ? 0xffa136
+              : 0xff2646,
       );
       const a = 1 - Math.exp(-dt * 10);
-      node.position.x += (m.x - node.position.x) * a;
-      node.position.z += (m.z - node.position.z) * a;
+      if (m.leap) node.position.set(pose.x, pose.y, pose.z);
+      else {
+        node.position.x += (m.x - node.position.x) * a;
+        node.position.z += (m.z - node.position.z) * a;
+        node.position.y = m.hp ? 0 : Math.max(0, node.position.y - dt * 6);
+      }
+      e.disk.position.y = 0.045 - node.position.y;
+      e.marker.position.y = m.hunter ? 2.36 : 2.04;
       const delta = m.yaw - node.rotation.y;
       node.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * a;
       const near = Math.hypot(m.x - eye.x, m.z - eye.z);
@@ -319,7 +424,7 @@ export function night(scene, camera, rig, controllers, renderer) {
       node.visible = visible;
       if (visible && !e.rig) {
         const f = i % 2;
-        e.rig = walker(models[f].scene, !!f, i);
+        e.rig = m.hunter ? hunter(models[2]) : walker(models[f].scene, !!f, i);
         node.add(e.rig.body);
       }
       if (visible)
@@ -329,11 +434,13 @@ export function night(scene, camera, rig, controllers, renderer) {
           e.expire
             ? T.MathUtils.smoothstep(t, e.expire - 1500, e.expire - 720)
             : 0,
+          pose.crouch || 0,
+          (pose.y || 0) / 1.45,
         );
       e.marker.scale.set(m.hp === 1 ? 1.2 : 2.4, 0.42, 0.42);
       e.marker.quaternion.copy(camera.quaternion);
     }
-    if (encounter.tick(t, eye, game.enemies, invincible)) {
+    if (encounter.tick(t, eye, game.enemies, invincible, roomTime)) {
       hearts--;
       invincible = t + 1450;
       if (!hearts) {
@@ -361,9 +468,26 @@ export function night(scene, camera, rig, controllers, renderer) {
           chambers.length +
           " seals";
     const health = document.querySelector("#hp");
-    const key = line + hearts + room.mic;
+    const key = line + hearts + room.mic + ":" + pack.rounds + ":" + pack.until;
+    if (pack.until) ammo.style.setProperty("--charge", progress * 100 + "%");
     if (key !== lastText) {
       lastText = key;
+      rounds.textContent = String(pack.rounds).padStart(2, "0");
+      ammo.classList.toggle(
+        "low",
+        pack.rounds <= Math.ceil(pack.weapon.size / 5),
+      );
+      ammo.classList.toggle("loading", !!pack.until);
+      info.textContent = pack.until
+        ? "Reloading"
+        : pack.owned.size > 1
+          ? "Q  Switch    R  Reload"
+          : "R  Reload";
+      if (!pack.until)
+        ammo.style.setProperty(
+          "--charge",
+          (100 * pack.rounds) / pack.weapon.size + "%",
+        );
       health.value = hearts;
       health.setAttribute("aria-label", "Health " + hearts + " of 3");
       hud.textContent = line;
@@ -374,15 +498,27 @@ export function night(scene, camera, rig, controllers, renderer) {
       pen.textAlign = "center";
       pen.fillText(line + (room.mic ? " · " + room.mic : ""), 256, 40, 485);
       pen.fillStyle = "#433441";
-      pen.fillRect(14, 61, 484, 19);
+      pen.fillRect(14, 61, 146, 19);
       pen.fillStyle = hearts === 1 ? "#ff5248" : "#66dbb5";
-      pen.fillRect(14, 61, (484 * hearts) / 3, 19);
+      pen.fillRect(14, 61, (146 * hearts) / 3, 19);
+      pen.font = "bold 23px system-ui";
+      pen.fillText(
+        pack.weapon.name +
+          "  " +
+          (pack.until ? "Reloading" : pack.rounds + " / " + pack.weapon.size),
+        332,
+        80,
+        315,
+      );
       map.needsUpdate = true;
     }
   }
   return {
     step,
     drawHands: hands.draw,
+    swap,
+    reload,
+    equipped: () => pack.current,
     apply,
     fire,
     unlock: audio.unlock,

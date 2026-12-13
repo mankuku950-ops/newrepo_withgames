@@ -20,6 +20,7 @@ export function multiplayer({
   controllers,
   apply,
   spawn,
+  gear,
 }) {
   const voice = voiceChat();
   const invite = new URL(location.href).searchParams.get("room")?.toUpperCase();
@@ -76,6 +77,7 @@ export function multiplayer({
       data[j + 1] = palm.y + head.y - rig.position.y;
       data[j + 2] = palm.x * Math.sin(yaw) + palm.z * Math.cos(yaw);
     }
+    if (castle) data.push(...gear());
     return data.map((v) => Math.round(v * 1000) / 1000);
   };
   function address(room) {

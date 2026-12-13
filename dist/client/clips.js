@@ -8,6 +8,10 @@ export const durations = {
   lunge: 0.64,
   hurt: 0.62,
   fall: 1.05,
+  roar: 0.73,
+  shriek: 0.85,
+  chime: 0.45,
+  reload: 0.36,
 };
 export const clips = {};
 let offset = 0;

@@ -164,6 +164,41 @@ render("hurt", (t, u, n) => {
     0.18 * noise() * exp(-Math.abs(t - 0.074) * 55)
   );
 });
+// Two distinct cries. The lower voice cracks, the higher one breaks twice.
+voice(
+  "roar",
+  156,
+  [715, 1100, 2190],
+  oo,
+  1.13,
+  (u) => 1.32 - 0.73 * u + 0.23 * sin(9 * u),
+  (u) => (1 - exp(-60 * u)) * (1 - u) ** 0.8 * (0.86 + 0.14 * sin(42 * u)),
+);
+voice(
+  "shriek",
+  322,
+  [920, 1910, 3010],
+  [517, 2180, 3200],
+  0.65,
+  (u) => 0.87 + 0.55 * sin(4.2 * u) + 0.12 * sin(23 * u),
+  (u) =>
+    (1 - exp(-45 * u)) *
+    (1 - u) ** 0.65 *
+    (1 - 0.54 * exp(-(((u - 0.37) * 18) ** 2))),
+);
+render("chime", (t, u, n) =>
+  [587, 880, 1174].reduce((v, h, i) => {
+    const s = t - 0.065 * i;
+    return v + (s > 0 ? sin(tau * h * s) * fades(s, 0.006, 0.117) : 0);
+  }, 0),
+);
+render(
+  "reload",
+  (t, u, n) =>
+    0.5 * sweep(t, 270, 1040, 0.1) * fades(t, 0.018, 0.11) +
+    n * 0.6 * exp(-Math.abs(t - 0.22) * 69) +
+    0.28 * sin(tau * 944 * t) * exp(-Math.abs(t - 0.24) * 33),
+);
 const wav = Buffer.alloc(44 + out.byteLength);
 wav.write("RIFF");
 wav.writeUInt32LE(wav.length - 8, 4);

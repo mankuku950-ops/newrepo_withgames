@@ -1,4 +1,4 @@
-# Quest Lab 0.10 · Blackthorn
+# Quest Lab 0.11 · Blackthorn
 
 A six-player browser game for Meta Quest 3S, desktop and mobile. Cloudflare opens the castle by default. Use `/?winter` for the watchtower and `/?garden` for the original garden.
 
@@ -59,22 +59,26 @@ The engine skips distant enemy simulation, hides distant chambers and builds eac
 
 In Quest Browser, open Multiplayer, choose a nickname, create a room and share Copy invite. Friends can also open Blackthorn and enter the same room code. Confirm names, then enter VR. You can play solo by skipping the room. Everyone gets a Stormcoil automatic pulse gun, including late arrivals. No friendly fire. The room holds up to six.
 
-Cross the bridge, clear the courtyard and enter the vaulted hall. The two left exits lead to the Archives and Crypt. The two right exits lead to the Chapel and Vault. Each pair connects through its own passage. Walk toward the red markers. Two hits defeat a zombie. The team shares enemy positions, damage and remaining count. Follow the central carpet through the far arch to the Ember Forge, Moonwell and Star Chamber. Pass through each floating crystal to light a team checkpoint. The crystal rises and turns gold. The counter shows the current area, enemies remaining and seals collected. Hold up the right controller to read it in VR.
+Cross the bridge, clear the courtyard and enter the vaulted hall. The two left exits lead to the Archives and Crypt. The two right exits lead to the Chapel and Vault. Each pair connects through its own passage. Red markers identify ordinary zombies. Six of the 32 enemies are winged Hunters with violet markers. When a Hunter crouches, step out of the violet circle before it lands. The landing spot stays fixed once the warning starts. The team shares enemy positions, damage and remaining count. Follow the central carpet through the far arch to the Ember Forge, Moonwell and Star Chamber. Pass through each floating crystal to light a team checkpoint. The crystal rises and turns gold. The counter shows the current area, enemies remaining and seals collected. Hold up the right controller to read it in VR.
 
-After three bites you respawn at the team's furthest checkpoint or at the bridge if no crystal is active. Late arrivals use that checkpoint too. Seals last for the current round. After the team clears all 32 enemies, fire again for a new round.
+Walk up to the glowing pedestals to collect the Moon Pistol on the bridge and the Ember Repeater in the courtyard. Both are also available in the great hall. Each player has their own pickups and keeps them through respawns until the next round.
 
-- Quest 3S · Left stick moves, hold left grip to run, right stick turns 30°, hold the right trigger for automatic fire, B waves. Check your health bar on the right controller. X mutes after joining voice. Use the system menu to exit VR.
-- Desktop · WASD moves, Shift runs, Space jumps. Select Mouse look to lock the crosshair, then move the mouse and hold the left button to fire. Escape releases the cursor. In unlocked mode drag to look, click a target or hold F for continuous fire at the crosshair. V hides or opens the menu. H waves.
+The Stormcoil and Ember Repeater each hold 30 shots and take two hits to defeat an enemy. The Moon Pistol holds 12 shots and defeats an enemy in one hit. Each weapon remembers its remaining shots. Empty magazines reload automatically from an unlimited reserve. Switching interrupts a reload.
+
+After three hits you respawn at the team's furthest checkpoint or at the bridge if no crystal is active. Late arrivals use that checkpoint too. Seals last for the current round. After the team clears all 32 enemies, fire again for a new round.
+
+- Quest 3S · Left stick moves, hold left grip to run, right stick turns 30°, hold the right trigger for automatic fire, A switches weapons, B waves. Check your health bar on the right controller. X mutes after joining voice. Use the system menu to exit VR.
+- Desktop · WASD moves, Shift runs, Space jumps. Select Mouse look to lock the crosshair, then move the mouse and hold the left button to fire. Escape releases the cursor. In unlocked mode drag to look, click a target or hold F for continuous fire at the crosshair. R reloads. Q cycles weapons and 1–3 select a collected weapon. V hides or opens the menu. H waves.
 - M pauses the background audio. The Effects button toggles game sounds independently of music and voice chat. The old winter scene and garden remain available. Codes are scoped to the scene.
 
-- Mobile · Choose Play with touch. Use the left pad to walk, toggle Run, tap Jump, swipe to look and hold Fire. You can drag on Fire to keep tracking a target. Tap a zombie directly for light aim assistance.
+- Mobile · Choose Play with touch. Use the left pad to walk, toggle Run, tap Jump, swipe to look and hold Fire. You can drag on Fire to keep tracking a target. Tap a zombie directly for light aim assistance. Use the Switch and Reload buttons beside the ammo count.
 - The health bar shows three hits. The top counter and controller display identify the current area.
 
 ## Movement and feedback
 
 Space and the touch Jump button launch one jump per press. You can steer and fire in the air. Jumping keeps the same wall collisions and bite rules. Other players see your avatar rise and land. VR uses physical head and controller tracking.
 
-On desktop and mobile, the gauntlets follow your stride and settle after landing. The system reduced-motion preference softens this movement. The reticle expands on each pulse. White marks indicate a hit, gold marks indicate a hit on a target with one health point left. In co-op these are local predictions and the shared enemy count confirms the result.
+On desktop and mobile, the gauntlets follow your stride, raise the weapon while sprinting and settle after landing. Firing brings the weapon back down. The system reduced-motion preference softens this movement. The reticle expands on each pulse. White marks indicate a hit, gold marks indicate a finishing hit. Confirmed hits produce a brief spray of blood and a low roar or high shriek according to the creature model. In co-op these are local predictions and the shared enemy count confirms the result.
 
 ## Castle sound
 
@@ -91,11 +95,13 @@ WebRTC sends audio directly between participants. The game server temporarily ho
 
 Client hit detection and room validation are designed for friendly co-op. The castle has no competitive anti-cheat.
 
-The fortress layout and pulse gun are original. Explore the bridge, courtyard, hall, four side rooms and the 72 m north wing. Upper towers are scenery. The two CC0 zombie meshes use custom procedural skeletons and motion. The castle uses its own night lighting and audio. The winter weather controls belong to the winter scene.
+The fortress layout and Stormcoil are original. Explore the bridge, courtyard, hall, four side rooms and the 72 m north wing. Upper towers are scenery. The two CC0 zombie meshes use custom procedural skeletons and motion. The castle uses its own night lighting and audio. The winter weather controls belong to the winter scene.
 
 ### Castle credits
 - [Poly Haven Gothic Statue](https://polyhaven.com/a/gothic_statue) and [Large Castle Door](https://polyhaven.com/a/large_castle_door), CC0.
 - [Castle Brick 01](https://polyhaven.com/a/castle_brick_01) and [Mossy Cobblestone](https://polyhaven.com/a/mossy_cobblestone), Poly Haven CC0. Local 1K color and normal maps.
+- Kenney Blaster Kit, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), from [Hidencod/tge-assets on GitHub](https://github.com/Hidencod/tge-assets/tree/910146fb1a9e598f9eafd3bf0fa6ef8294d5f693/packs/blaster-kit). The Moon Pistol uses `blaster-b.glb` and the Ember Repeater uses `blaster-p.glb`. The original files are bundled as `moon.glb` and `ember.glb` with colors and magic seals added at runtime.
+- Hunter from [Quaternius Ultimate Monsters](https://quaternius.com/packs/ultimatemonsters.html), CC0 1.0, via [monster_Demon.gltf on GitHub](https://github.com/yerdaulet-damir/liminal/blob/ff9ee5b57e2531b4f8841d6e7564283f943f6d34/client/public/models/monster_Demon.gltf). Repacked as `hunter.glb` with Walk, Run, Duck, Jump_Idle, Punch and Death clips.
 - [Realistic Zombie Man](https://mint.gg/free-3d-models/realistic-zombie-man) and [Zombie Woman Character](https://mint.gg/free-3d-models/zombie-woman-character), Mint CC0. The app adds joint weights, movement and combat animation at runtime.
 - Earlier model retained for compatibility tests only · [Kenney Mini Characters](https://kenney.nl/assets/mini-characters), CC0, animated zombie GLB from [VibeGamer](https://vibegamer.io/assets/free-glb-models#mini-characters-zombie-kenney).
 - Three.js GLTFLoader and SkeletonUtils, MIT. Meshoptimizer decoder, MIT. Licenses are in dist/client/vendor.

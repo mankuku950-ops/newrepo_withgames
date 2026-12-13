@@ -80,8 +80,11 @@ function spawn(slot = 0, point) {
     ][slot];
   rig.position.set(x, snowy ? height(x, z) : 0, z);
 }
-const game = castle ? night(scene, camera, rig, controllers, renderer) : null;
+const game = castle
+  ? await night(scene, camera, rig, controllers, renderer)
+  : null;
 const room = multiplayer({
+  gear: () => [game.equipped(), Number(motion.sprint)],
   castle,
   scene,
   snowy,
@@ -191,6 +194,9 @@ window.addEventListener("keydown", (e) => {
       motion.jump();
     }
     if (e.code === "KeyF") shoot();
+    if (e.code === "KeyR") game.reload();
+    if (e.code === "KeyQ") game.swap();
+    if (/^Digit[123]$/.test(e.code)) game.swap(Number(e.code.at(-1)) - 1);
   }
   keys.add(e.code);
 });
@@ -442,6 +448,7 @@ renderer.setAnimationLoop((time, frame) => {
       if (input.handedness === "right") {
         room.waveButton(!!input.gamepad.buttons[5]?.pressed);
         const pressed = !!input.gamepad.buttons[4]?.pressed;
+        if (castle && pressed && !aHeld) game.swap();
         if (snowy && pressed && !aHeld) weatherButton.click();
         aHeld = pressed;
         if (Math.abs(x) > 0.75 && turnReady) {
@@ -522,7 +529,7 @@ if (castle) {
   document.querySelector("#panel p").innerHTML =
     '<a href="?winter">Winter tower</a> &nbsp; · &nbsp; <a href="?garden">Garden</a>';
   document.querySelector("#hint").textContent =
-    "Clear the keep and claim the three crystal seals beyond the Great Hall. Three bites send you back to your last checkpoint.";
+    "Claim the three crystal seals beyond the Great Hall. Dodge the violet rings before Hunters land. Three hits send you back to your last checkpoint.";
   document.querySelector("#score").hidden = false;
   document.querySelector("#controls").hidden = false;
   document.querySelector("#music").textContent = "Castle ambience";
