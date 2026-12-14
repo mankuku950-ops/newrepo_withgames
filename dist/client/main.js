@@ -556,6 +556,10 @@ spaceLink.href = "/space/";
 spaceLink.textContent = "Black hole";
 spaceLink.style.color = "inherit";
 document.querySelector("#panel p").append(" · ", spaceLink);
+const kingdomLink = spaceLink.cloneNode();
+kingdomLink.href = "/eldrath/";
+kingdomLink.textContent = "Eldrath";
+document.querySelector("#panel p").append(" · ", kingdomLink);
 
 const music = new Audio(castle ? "./keep/gloom.mp3" : "./winter.mp3"),
   button = document.querySelector("#music");

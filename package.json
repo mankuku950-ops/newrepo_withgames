@@ -2,7 +2,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "node controls-test.mjs && node effects-test.mjs && node hunt-test.mjs && node test.mjs && node model-test.mjs && node expansion-test.mjs && node multiplayer-test.mjs && node space-test.mjs",
+    "test": "node controls-test.mjs && node effects-test.mjs && node hunt-test.mjs && node test.mjs && node model-test.mjs && node expansion-test.mjs && node multiplayer-test.mjs && node space-test.mjs && node eldrath-test.mjs",
     "start": "node local.mjs",
     "build": "node build.mjs",
     "pretest": "npm run build",

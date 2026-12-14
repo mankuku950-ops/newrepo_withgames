@@ -67,11 +67,11 @@ export function localServer() {
         res.end(await response.text());
         return;
       }
-      if (url.pathname === "/space") {
-        res.writeHead(302, { location: "/space/" });
+      if (["/space", "/eldrath"].includes(url.pathname)) {
+        res.writeHead(302, { location: url.pathname + "/" });
         return res.end();
       }
-      const page = ["/", "/space/"].includes(url.pathname)
+      const page = ["/", "/space/", "/eldrath/"].includes(url.pathname)
         ? url.pathname + "index.html"
         : url.pathname;
       const path = resolve(root, "." + page);

@@ -2,6 +2,20 @@
 
 A six-player browser game for Meta Quest 3S, desktop and mobile. Cloudflare opens the castle by default. Use `/?winter` for the watchtower and `/?garden` for the original garden.
 
+## The Kingdom of Eldrath
+
+Visit [Eldrath](https://blackthorn-quest.mankuku950.workers.dev/eldrath/) or choose **Eldrath** on the Quest Lab menu. This is a separate solo exploration scene. Blackthorn remains the default multiplayer game.
+
+- **Quest 3S** — Open the HTTPS link directly in Meta Quest Browser, choose **Sound off** to enable ambience if desired, then **Enter VR**. Allow immersive access. Walk with the left stick, snap turn 30° with the right and press either trigger near a door. Entering VR enables audio unless you've already muted it.
+- **Desktop** — Use WASD to walk, Shift to move faster, drag to look and press E near doors. Select **Sound off** to start audio. Move the pointer to reveal hidden controls.
+- **Touch** — Walk with the lower-left pad and drag elsewhere to look. Tap the door prompt to interact. Use **Return to trail** to reset.
+- **Explore** — Follow the trail downhill, enter one of nine houses, cross the stone bridge and head through the gate to the great hall. Look west of the village for broken columns and a mushroom-lit tunnel with two entrances. The spires and distant peaks are scenery. A day lasts nine minutes and rain arrives periodically.
+- **Test** — Run `npm run dev` and open [the local valley](http://127.0.0.1:8787/eldrath/). Run `npm run check` for geometry and door tests plus the game suite. With Wrangler running, use `npm run test:cloudflare` to verify HTTP routes and co-op regression tests. On hardware check head movement, snap turns, crossing both bridge ramps, doors from both sides, rain and frame rate in the village. The target is 72 FPS, pending measurement on Quest 3S.
+
+The world lives in `dist/client/eldrath/`. Its terrain uses variable mesh spacing, a baked ground shading texture and a cached directional shadow map. Forests and grass are instanced, nearby trees gain detail, and interior models load by proximity. The dragon, architecture and vegetation are procedural. Lighting, weather, water, light shafts and synthesized positional audio approximate the scene for mobile hardware.
+
+The five additional [Poly Haven CC0](https://polyhaven.com/license) texture maps are [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock), [Forest Floor](https://polyhaven.com/a/forest_floor), [Rocky Terrain 02](https://polyhaven.com/a/rocky_terrain_02), [Roof Tiles 14](https://polyhaven.com/a/roof_tiles_14) and [Wood Table 001](https://polyhaven.com/a/wood_table_001), encoded locally as WebP. The stone and cobblestone maps, rock, barrel, stool and lantern models are reused from the CC0 collection below. The weather and fireplace shaders use the existing procedural noise texture from Event Horizon.
+
 ## Event Horizon · Space world
 
 Open [Event Horizon](https://blackthorn-quest.mankuku950.workers.dev/space/) or choose **Black hole** in the world menu. This is a solo observation scene. It loads separately and never joins a multiplayer room.
