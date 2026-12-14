@@ -2,6 +2,19 @@
 
 A six-player browser game for Meta Quest 3S, desktop and mobile. Cloudflare opens the castle by default. Use `/?winter` for the watchtower and `/?garden` for the original garden.
 
+## Event Horizon · Space world
+
+Open [Event Horizon](https://blackthorn-quest.mankuku950.workers.dev/space/) or choose **Black hole** in the world menu. This is a solo observation scene. It loads separately and never joins a multiplayer room.
+
+- **Quest 3S** — Open the HTTPS link in Meta Quest Browser. Face forward, choose **Enter VR** and allow immersive access. Look around freely. Click either controller trigger to bring the black hole back in front of you. Use the headset's Exit VR action to return.
+- **Desktop** — Drag to look, scroll to zoom, press R to reset or F for fullscreen. Move the pointer to show the controls again.
+- **Phone** — Drag to look, pinch to zoom and tap the crosshair to reset.
+- **Local preview** — Run `npm run dev` and open [the space world](http://127.0.0.1:8787/space/). With `npm start`, use port 8000.
+
+The WebGL 2 shader in `dist/client/space/lens.js` uses a lookup table of light paths around a non-spinning black hole. It samples three possible disk crossings per ray. The animated gas, brightness, glow and scale are artistic approximations. The star field and gas textures are original procedural artwork. They are bundled locally with Three.js.
+
+Run `npm run check` for lens calculations, game tests and Worker packaging. With Wrangler running locally, `npm run test:cloudflare` checks the published paths and room transport. On a physical headset, check both eyes, head rotation and leaning, trigger recentering, exit and re-entry, then measure sustained frame rate against the 72 FPS target. Desktop and emulated stereo tests cannot verify headset performance.
+
 ## Run on a Mac
 
 Install Node.js 24. Open Terminal in the project folder containing `package.json`.

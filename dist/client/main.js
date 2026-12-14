@@ -551,6 +551,12 @@ if (castle) {
     'Floating garden · <a style="color:white" href="?winter">Winter scene</a>';
 }
 
+const spaceLink = document.createElement("a");
+spaceLink.href = "/space/";
+spaceLink.textContent = "Black hole";
+spaceLink.style.color = "inherit";
+document.querySelector("#panel p").append(" · ", spaceLink);
+
 const music = new Audio(castle ? "./keep/gloom.mp3" : "./winter.mp3"),
   button = document.querySelector("#music");
 music.loop = true;

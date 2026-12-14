@@ -42,6 +42,8 @@ export function localServer() {
   const types = {
     ".html": "text/html",
     ".js": "text/javascript",
+    ".css": "text/css",
+    ".webp": "image/webp",
     ".jpg": "image/jpeg",
     ".mp3": "audio/mpeg",
     ".wav": "audio/wav",
@@ -65,10 +67,14 @@ export function localServer() {
         res.end(await response.text());
         return;
       }
-      const path = resolve(
-        root,
-        "." + (url.pathname === "/" ? "/index.html" : url.pathname),
-      );
+      if (url.pathname === "/space") {
+        res.writeHead(302, { location: "/space/" });
+        return res.end();
+      }
+      const page = ["/", "/space/"].includes(url.pathname)
+        ? url.pathname + "index.html"
+        : url.pathname;
+      const path = resolve(root, "." + page);
       if (!path.startsWith(root + sep)) {
         res.writeHead(403);
         res.end();

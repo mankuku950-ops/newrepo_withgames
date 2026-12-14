@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#030509" />
+    <title>Event Horizon · Quest Lab</title>
+    <link rel="stylesheet" href="./space.css" />
+  </head>
+  <body>
+    <canvas
+      aria-label="A rotating disk of luminous gas around a black hole"
+    ></canvas>
+    <header>
+      <a href="/?castle" aria-label="Back to Blackthorn"
+        ><svg viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M3 12h18" /></svg
+        >Blackthorn</a
+      >
+      <div id="tools">
+        <button
+          id="center"
+          title="Recenter view (R)"
+          aria-label="Recenter view"
+        >
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="7.8" />
+            <path d="M12 1v5m0 12v5M1 12h5m12 0h5" />
+          </svg>
+        </button>
+        <button id="full" title="Fullscreen (F)" aria-label="Fullscreen">
+          <svg viewBox="0 0 24 24">
+            <path d="M8 3H3v5M16 3h5v5M3 16v5h5m13-5v5h-5" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <footer>
+      <div>
+        <div class="label">
+          <svg viewBox="0 0 36 24">
+            <circle cx="18" cy="12" r="9" />
+            <ellipse
+              cx="18"
+              cy="12"
+              rx="17"
+              ry="3"
+              transform="rotate(-19 18 12)"
+            />
+          </svg>
+          Quest Lab &nbsp;/&nbsp; Deep space
+        </div>
+        <h1>Event Horizon</h1>
+      </div>
+      <button id="vr" hidden>
+        <svg viewBox="0 0 24 24">
+          <path
+            d="M5 5h14q3 0 3 3v8q0 4-4 3l-4-3q-2-2-4 0l-4 3q-4 1-4-3V8q0-3 3-3Z"
+          />
+          <circle cx="7.5" cy="11.5" r="1.5" />
+          <circle cx="16.5" cy="11.5" r="1.5" /></svg
+        >Enter VR
+      </button>
+      <div id="help">Drag to look &nbsp; · &nbsp; Scroll to zoom</div>
+    </footer>
+    <div id="status" role="status">Loading star field…</div>
+    <script type="module" src="./space.js"></script>
+  </body>
+</html>
