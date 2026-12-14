@@ -15,6 +15,11 @@ for (const file of [
   "space/",
   "eldrath/",
   "eldrath/main.js",
+  "eldrath/?court",
+  "eldrath/wings.js",
+  ...["winter", "census", "babel", "wedding", "harvest", "toledo"].map(
+    (name) => "eldrath/art/" + name + ".webp",
+  ),
   "eldrath/valley.js",
   "eldrath/land.js",
   "eldrath/buildings.js",

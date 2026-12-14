@@ -1,3 +1,4 @@
+import { wingEffects } from "./wings.js";
 import * as T from "../vendor/three.module.min.js";
 import { scene, clock, wind, walls, doors, stream } from "./kit.js";
 import { floor, walkable, PI, hypot, abs, village, road } from "./valley.js";
@@ -48,17 +49,25 @@ function size() {
   );
   renderer.setSize(innerWidth, innerHeight, false);
 }
-function spawn() {
-  pos.set(road(69), 0, 69);
+function spawn(court = false) {
+  if (court) pos.set(0, 0, -27.18);
+  else pos.set(road(69), 0, 69);
   pos.y = floor(pos.x, pos.z);
   rig.rotation.y = 0;
   camera.position.set(0, 1.64, 0);
   camera.rotation.set(-0.01, 0, 0);
   size();
 }
-spawn();
+spawn(new URLSearchParams(location.search).has("court"));
 window.addEventListener("resize", size);
-$("reset").onclick = spawn;
+$("reset").onclick = () => spawn(false);
+$("court").onclick = () => spawn(true);
+let fast = false;
+$("speed").onclick = () => {
+  fast = !fast;
+  $("speed").textContent = fast ? "Walk" : "Run";
+  $("speed").setAttribute("aria-pressed", String(fast));
+};
 buildings(scene);
 const world = land(),
   sky = weather(),
@@ -179,12 +188,14 @@ function motion(dt) {
   forward.normalize();
   let x = +keys.has("KeyD") - keys.has("KeyA") + stickX,
     y = +keys.has("KeyW") - keys.has("KeyS") - stickY;
+  let sprint = fast || keys.has("ShiftLeft") || keys.has("ShiftRight");
   for (const source of xr.getSession()?.inputSources || []) {
     const axes = source.gamepad?.axes;
     if (!axes?.length) continue;
     const a = axes.at(-2),
       b = axes.at(-1);
     if (source.handedness === "left") {
+      sprint ||= source.gamepad.buttons[1]?.pressed;
       if (hypot(a, b) > 0.16) {
         x += a;
         y -= b;
@@ -205,19 +216,23 @@ function motion(dt) {
     .addScaledVector(side, x)
     .clampLength(0, 1)
     .multiplyScalar(
-      dt * (xr.isPresenting ? 1.95 : keys.has("ShiftLeft") ? 5 : 3.15),
+      dt * (xr.isPresenting ? (sprint ? 4.8 : 2.35) : sprint ? 7.4 : 4),
     );
-  for (const axis of ["x", "z"]) {
-    if (!move[axis]) continue;
-    const old = pos[axis],
-      height = floor(pos.x, pos.z);
-    pos[axis] += move[axis];
-    if (
-      !walkable(pos.x, pos.z, walls) ||
-      abs(floor(pos.x, pos.z) - height) > 0.36
-    )
-      pos[axis] = old;
-  }
+  // Keep steps short enough for doorways, bridge ramps and uneven slopes.
+  const steps = Math.max(1, Math.ceil(move.length() / 0.12));
+  move.divideScalar(steps);
+  for (let i = 0; i < steps; i++)
+    for (const axis of ["x", "z"]) {
+      if (!move[axis]) continue;
+      const old = pos[axis],
+        height = floor(pos.x, pos.z);
+      pos[axis] += move[axis];
+      if (
+        !walkable(pos.x, pos.z, walls) ||
+        abs(floor(pos.x, pos.z) - height) > 0.36
+      )
+        pos[axis] = old;
+    }
   pos.y = T.MathUtils.damp(pos.y, floor(pos.x, pos.z), 15, dt);
 }
 let prev = 0,
@@ -248,7 +263,28 @@ function frame(ms) {
     stream(x, z);
     caveLight(x, z);
   }
+  wingEffects(x, z, t);
+  const wing = Math.abs(x) > 8.65 && Math.abs(x) < 20.5 && z < -27.5 && z > -50;
+  const label = wing
+    ? x < 0
+      ? z < -40.9
+        ? "Observatory"
+        : "Royal Library"
+      : z < -40.9
+        ? "Apothecary"
+        : "Banquet Hall"
+    : Math.abs(x) < 8.65 && z < -34.7 && z > -50
+      ? "Throne Room"
+      : Math.abs(x) < 20.5 && z < -22 && z > -50
+        ? "Castle Court"
+        : "Eldrath";
+  if ($("location").textContent !== label) {
+    $("location").textContent = label;
+    $("realm").textContent =
+      label === "Eldrath" ? "✦  The Kingdom of" : "✦  Castle Eldrath";
+  }
   const inside =
+    wing ||
     (abs(x + 24) < 2 && abs(z - 27) < 9) ||
     (abs(x) < 9 && abs(z + 42) < 7.5) ||
     village.some(([a, b]) => abs(x - a) < 3.6 && abs(z - b) < 4);

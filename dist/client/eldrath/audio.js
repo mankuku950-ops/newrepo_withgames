@@ -42,6 +42,11 @@ export function ambience() {
   const bell = source(0, 20, -24),
     bird = source(-6, 12, 54),
     inn = source(9, 2, 26);
+  const planets = source(-14.2, 10, -45.6),
+    cauldron = source(14.18, 8.7, -44.76);
+  let chime = 0,
+    bubble = 0,
+    step = 0;
   let strike = 2,
     song = 1,
     knock = 3,
@@ -54,6 +59,16 @@ export function ambience() {
       l.setOrientation(d.x, d.y, d.z, 0, 1, 0);
       wind.gain.value = 0.09 * breeze;
       if (ctx.state !== "running") return;
+      if (p.z < -36 && p.x < -6 && t > chime) {
+        chime = t + 3.8;
+        const f = [392, 523.25, 587.33, 440][step++ % 4];
+        note(planets, f, f, 3, 0.033);
+        note(planets, f * 2.004, f * 2, 1.7, 0.012, 0.03);
+      }
+      if (p.z < -36 && p.x > 6 && t > bubble) {
+        bubble = t + 0.14 + 0.64 * Math.random();
+        note(cauldron, 173 + Math.random() * 87, 475, 0.12, 0.028);
+      }
       if (t > strike) {
         strike = t + 45;
         for (const f of [196, 391, 587, 807, 1054]) note(bell, f, f, 6, 0.16);

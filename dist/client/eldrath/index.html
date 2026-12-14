@@ -150,21 +150,46 @@
           padding: 11px;
         }
       }
+      @media (max-width: 680px) {
+        header {
+          flex-wrap: wrap;
+          gap: 5px;
+          padding: 10px;
+        }
+        header button,
+        header a {
+          padding: 9px 8px;
+          font-size: 12px;
+        }
+        #location {
+          font-size: clamp(24px, 6vw, 34px);
+        }
+        footer div {
+          max-width: 55vw;
+        }
+      }
+      #speed[aria-pressed="true"] {
+        color: #ffdf9d;
+        border-color: currentColor;
+      }
     </style>
   </head>
   <body>
     <canvas aria-label="Eldrath valley"></canvas>
     <header>
       <a href="/?castle">← Blackthorn</a><button id="sound">Sound off</button
-      ><button id="reset">Return to trail</button
+      ><button id="court">Courtyard</button><button id="reset">Trail</button
+      ><button id="speed" aria-pressed="false">Run</button
       ><button hidden id="vr">Enter VR</button>
     </header>
     <footer>
       <div>
-        <small>✦ &nbsp; The Kingdom of</small>
-        <h1>Eldrath</h1>
+        <small id="realm">✦ &nbsp; The Kingdom of</small>
+        <h1 id="location">Eldrath</h1>
       </div>
-      <span id="help">WASD to walk · Drag to look · E for doors</span>
+      <span id="help"
+        >WASD to walk · Shift to run · Drag to look · E for doors</span
+      >
     </footer>
     <div id="pad"><div id="nub"></div></div>
     <div id="status">Entering the valley…</div>

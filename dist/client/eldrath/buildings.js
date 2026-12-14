@@ -1,3 +1,4 @@
+import { wingShell, furnish } from "./wings.js";
 import * as T from "../vendor/three.module.min.js";
 import {
   add,
@@ -255,8 +256,8 @@ function house(x, z, i) {
 }
 function tower(x, z, r, h, spire = true) {
   const y = 7.63;
-  const overHall = abs(x) <= 9 && z <= -36;
-  const base = overHall ? 10 : -1.5;
+  const overHall = z <= -36;
+  const base = overHall ? (abs(x) > 10 ? 5.6 : 10) : -1.5;
   round(stone, x, y + (h + base) / 2, z, r, h - base, r * 0.92, 16);
   if (!overHall) walls.push([x, z, r * 0.87, r * 0.87]);
   for (const k of overHall ? [0.61, 0.91, 0.97] : [0.15, 0.61, 0.91, 0.97])
@@ -334,7 +335,7 @@ function castle() {
       box(gold, a, y + 3.72, -21.77, 1.31, 0.09, 0.06);
       box(stone, a + s * 1.17, y + 3.4, -21.51, 0.5, 7.1, 1.12);
     }
-    wall(stone, s * 8.65, y, -42, 0.65, 22, 15);
+    wingShell(s);
     wall(stone, s * 5.33, y, -34.7, 6.48, 22, 0.8);
     for (let i = 0; i < 3; i++) {
       const z = -37 - 5 * i;
@@ -386,7 +387,7 @@ function castle() {
   for (const s of sides) {
     for (const k of [0, 1, 2]) {
       const a = s * (11.25 + 2 * k);
-      round(stone, a, y + 8.6, -29.7, 0.43, 17 - k * 4);
+      round(stone, a, y + 11.5, -29.7, 0.43, 11.2 - k * 4);
       round(slate, a, y + 18.15 - k * 2, -29.7, 0.75, 2.4, 0.06);
       box(
         stone,
@@ -535,6 +536,7 @@ export function buildings(scene) {
   crypt();
   scene.add(...lights, ...hallLights, fire);
   bake();
+  furnish();
 }
 export function caveLight(x, z) {
   for (const l of hallLights) l.visible = abs(x) < 11 && abs(z + 42) < 12;

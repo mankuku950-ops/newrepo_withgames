@@ -74,12 +74,12 @@ export function wall(m, x, y, z, w, h, d) {
   box(m, x, y + h / 2, z, w, h, d);
   walls.push([x, z, w / 2, d / 2]);
 }
-export function bake() {
+export function bake(parent = scene) {
   for (const [mat, shapes] of groups) {
     const g = mergeGeometries(
       shapes.map((s) => (s.index ? s.toNonIndexed() : s)),
     );
-    const o = mesh(g, mat);
+    const o = mesh(g, mat, parent);
     o.castShadow = true;
     o.receiveShadow = true;
     shapes.forEach((s) => s.dispose());
@@ -100,6 +100,37 @@ export function door(x, y, z, w, h) {
     1,
     0.13,
   );
+  if (w > 3) {
+    for (let i = 1; i < 9; i++)
+      mesh(new T.BoxGeometry(0.037, h, 0.166), iron, pivot).position.set(
+        (w * i) / 9,
+        h / 2,
+        0,
+      );
+    for (const j of [0.15, 0.8])
+      for (let i = 1; i < 9; i++)
+        mesh(new T.BoxGeometry(0.085, 0.085, 0.224), gold, pivot).position.set(
+          (w * i) / 9,
+          j * h,
+          0,
+        );
+    const seal = mesh(new T.BoxGeometry(0.77, 0.77, 0.205), gold, pivot);
+    seal.rotation.z = Math.PI / 4;
+    seal.position.set(w / 2, h / 2, 0);
+    const gem = mesh(new T.BoxGeometry(0.51, 0.51, 0.226), flag, pivot);
+    gem.rotation.z = Math.PI / 4;
+    gem.position.copy(seal.position);
+  }
+  // Batch all hardware of the same material in the door hinge's local space.
+  const parts = new Map();
+  for (const part of pivot.children) {
+    part.updateMatrix();
+    if (!parts.has(part.material)) parts.set(part.material, []);
+    parts.get(part.material).push(part.geometry.applyMatrix4(part.matrix));
+  }
+  pivot.clear();
+  for (const [material, geos] of parts)
+    mesh(mergeGeometries(geos), material, pivot);
   const block = [x, z, w / 2, 0.12];
   walls.push(block);
   doors.push({ pivot, x, z, w, block, open: false });
